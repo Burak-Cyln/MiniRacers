@@ -1,0 +1,204 @@
+using UnityEngine;
+using UnityEngine.AI;
+
+// An AI driver: NavMesh finds the way, this script turns it into gas and steering.
+[RequireComponent(typeof(NavMeshAgent))]
+public class AICar : Car
+{
+    [Header("Driver personality (randomized at start)")]
+    public float lineOffset;          // meters, which side of the road it likes
+    public float cornerSkill = 1f;    // 0.85 = careful, 1 = brave
+
+    [Header("Driving")]
+    public float lookAhead = 7f;
+    public float reachDistance = 5f;
+    public Transform[] waypoints;
+
+    private NavMeshAgent agent;
+    private int index;
+    private float overtakeOffset;
+    private float overtakeUntil;
+    private float stuckTime;
+    private float reverseUntil;
+    private int failedTries;
+
+    protected override void Awake()
+    {
+        base.Awake();
+        agent = GetComponent<NavMeshAgent>();
+    }
+
+    void Start()
+    {
+        if (waypoints == null || waypoints.Length == 0)
+        {
+            Transform root = GameObject.Find("Waypoints").transform;
+            waypoints = new Transform[root.childCount];
+            for (int i = 0; i < root.childCount; i++)
+                waypoints[i] = root.GetChild(i);
+        }
+
+        agent.updatePosition = false;
+        agent.updateRotation = false;
+        agent.obstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance;
+
+        lineOffset = Random.Range(-1.8f, 1.8f);
+        cornerSkill = Random.Range(0.85f, 1f);
+
+        SetTarget();
+    }
+
+    protected override void ReadInput()
+    {
+        agent.nextPosition = transform.position;
+
+        if (!agent.pathPending && agent.remainingDistance < reachDistance)
+        {
+            index = (index + 1) % waypoints.Length;
+            if (index == 0) lineOffset = Mathf.Clamp(lineOffset + Random.Range(-0.8f, 0.8f), -1.8f, 1.8f);
+            SetTarget();
+        }
+
+        // Steering: aim at a point a few meters ahead on the path.
+        // If the car was pushed onto the grass, the agent waits on the road edge,
+        // so the same path leads the car back to the road.
+        float near = AngleTo(SafePointAhead(lookAhead));
+        float far = AngleTo(PointAhead(lookAhead * 2f));
+        turn = Mathf.Clamp(near / 25f, -1f, 1f);
+
+        // Brake before sharp corners
+        float bend = Mathf.Max(Mathf.Abs(near), Mathf.Abs(far) * 0.8f);
+        float minGas = Mathf.Lerp(0.4f, 0.55f, Mathf.InverseLerp(0.85f, 1f, cornerSkill));
+        gas = Mathf.Lerp(1f, minGas, Mathf.InverseLerp(10f, 70f, bend));
+
+        CheckOvertake();
+        CheckStuck();
+    }
+
+    void SetTarget()
+    {
+        int n = waypoints.Length;
+        Vector3 prev = waypoints[(index - 1 + n) % n].position;
+        Vector3 next = waypoints[(index + 1) % n].position;
+        Vector3 dir = (next - prev).normalized;
+        Vector3 side = new Vector3(dir.z, 0f, -dir.x);
+
+        float offset = Mathf.Clamp(lineOffset + overtakeOffset, -2.5f, 2.5f);
+        Vector3 point = waypoints[index].position + side * offset;
+
+        NavMeshHit hit;
+        if (NavMesh.SamplePosition(point, out hit, 1f, NavMesh.AllAreas)) point = hit.position;
+        else point = waypoints[index].position;
+
+        agent.SetDestination(point);
+    }
+
+    // Like PointAhead, but does not cut a corner across the grass
+    Vector3 SafePointAhead(float distance)
+    {
+        Vector3 point = PointAhead(distance);
+        if (RoadArea.Instance == null || !RoadArea.Instance.IsOnRoad(transform.position)) return point;
+
+        for (int i = 0; i < 3; i++)
+        {
+            Vector3 middle = (transform.position + point) * 0.5f;
+            if (RoadArea.Instance.IsOnRoad(middle)) break;
+            distance *= 0.6f;
+            point = PointAhead(distance);
+        }
+        return point;
+    }
+
+    Vector3 PointAhead(float distance)
+    {
+        Vector3[] corners = agent.path.corners;
+        if (corners.Length < 2) return agent.destination;
+
+        Vector3 from = transform.position;
+        float left = distance;
+        int start = Vector3.Distance(from, corners[0]) > 1f ? 0 : 1;
+        for (int i = start; i < corners.Length; i++)
+        {
+            float d = Vector3.Distance(from, corners[i]);
+            if (d >= left) return from + (corners[i] - from).normalized * left;
+            left -= d;
+            from = corners[i];
+        }
+        return corners[corners.Length - 1];
+    }
+
+    float AngleTo(Vector3 point)
+    {
+        Vector3 to = point - transform.position;
+        to.y = 0f;
+        if (to.sqrMagnitude < 0.01f) return 0f;
+        return Vector3.SignedAngle(transform.forward, to, Vector3.up);
+    }
+
+    void CheckOvertake()
+    {
+        Vector3 origin = transform.position + transform.forward * stats.carSize * 1.6f;
+        RaycastHit hit;
+        if (Physics.SphereCast(origin, 0.7f, transform.forward, out hit, 8f))
+        {
+            Car other = hit.collider.GetComponentInParent<Car>();
+            if (other != null && other != this && other.Speed < Speed + 1f && Time.time > overtakeUntil)
+            {
+                float sideOfOther = Vector3.Dot(other.transform.position - transform.position, transform.right);
+                overtakeOffset = sideOfOther > 0f ? -1.6f : 1.6f;
+                overtakeUntil = Time.time + 2f;
+                SetTarget();
+            }
+        }
+
+        if (Time.time > overtakeUntil && overtakeOffset != 0f)
+        {
+            overtakeOffset = 0f;
+            SetTarget();
+        }
+    }
+
+    void CheckStuck()
+    {
+        if (Time.time < reverseUntil)
+        {
+            gas = -1f;
+            turn = -turn;
+            return;
+        }
+
+        // Use the real physical speed: pushing against a wall means almost zero
+        bool barelyMoving = rb.linearVelocity.magnitude < 1f;
+        if (barelyMoving && gas > 0.1f) stuckTime += Time.deltaTime;
+        else stuckTime = 0f;
+
+        if (stuckTime > 1.2f)
+        {
+            stuckTime = 0f;
+            failedTries++;
+
+            if (failedTries >= 3)
+            {
+                Recover();
+                return;
+            }
+            reverseUntil = Time.time + 1.2f;
+        }
+
+        if (rb.linearVelocity.magnitude > 4f) failedTries = 0;
+    }
+
+    // Last resort: put the car back on the road, facing along the path
+    void Recover()
+    {
+        failedTries = 0;
+        Vector3 roadPoint = agent.nextPosition;
+        Vector3 ahead = PointAhead(4f) - roadPoint;
+        ahead.y = 0f;
+
+        rb.position = new Vector3(roadPoint.x, transform.position.y, roadPoint.z);
+        if (ahead.sqrMagnitude > 0.01f) rb.rotation = Quaternion.LookRotation(ahead);
+        rb.linearVelocity = Vector3.zero;
+        SetTarget();
+    }
+}
