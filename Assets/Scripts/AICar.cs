@@ -21,6 +21,10 @@ public class AICar : Car
     private float stuckTime;
     private float reverseUntil;
     private int failedTries;
+    private int jokerLap;
+    private bool goingToPit;
+    private float nextRepath;
+    private float powerUseAt = -1f;
 
     protected override void Awake()
     {
@@ -42,6 +46,10 @@ public class AICar : Car
         agent.updateRotation = false;
         agent.obstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance;
 
+        int laps = RaceManager.Instance != null ? RaceManager.Instance.totalLaps : 3;
+        // The lap on which this driver takes the joker (never the last lap)
+        jokerLap = Random.Range(1, Mathf.Max(1, laps - 1) + 1);
+
         lineOffset = Random.Range(-1.8f, 1.8f);
         cornerSkill = Random.Range(0.85f, 1f);
 
@@ -52,10 +60,26 @@ public class AICar : Car
     {
         agent.nextPosition = transform.position;
 
-        if (!agent.pathPending && agent.remainingDistance < reachDistance)
+        if (goingToPit && Time.time > nextRepath)
+        {
+            nextRepath = Time.time + 0.5f;   // the gate may have opened: ask for a fresh path
+            agent.SetDestination(RaceManager.Instance.pitEntryTarget.position);
+        }
+
+        if (goingToPit)
+        {
+            // Pushed past the pit entrance without entering: try again next lap
+            Vector3 entry = RaceManager.Instance.pitEntryTarget.position;
+            if (transform.position.x < entry.x - 3f) { goingToPit = false; SetTarget(); }
+        }
+        else if (!agent.pathPending && agent.remainingDistance < reachDistance)
         {
             index = (index + 1) % waypoints.Length;
-            if (index == 0) lineOffset = Mathf.Clamp(lineOffset + Random.Range(-0.8f, 0.8f), -1.8f, 1.8f);
+            if (index == 0)
+            {
+                lineOffset = Mathf.Clamp(lineOffset + Random.Range(-0.8f, 0.8f), -1.8f, 1.8f);
+                if (WantsJoker()) goingToPit = true;
+            }
             SetTarget();
         }
 
@@ -72,11 +96,45 @@ public class AICar : Car
         gas = Mathf.Lerp(1f, minGas, Mathf.InverseLerp(10f, 70f, bend));
 
         CheckOvertake();
+        DecidePower(far);
         CheckStuck();
+    }
+
+    // Use the held power after a short random delay; the speed boost only on a straight
+    void DecidePower(float angleAhead)
+    {
+        if (HeldPower == PowerType.None) { powerUseAt = -1f; return; }
+        if (powerUseAt < 0f) powerUseAt = Time.time + Random.Range(1.5f, 4f);
+        if (Time.time < powerUseAt) return;
+        if (HeldPower == PowerType.Lightning && Mathf.Abs(angleAhead) > 12f) return;
+
+        UsePower();
+        powerUseAt = -1f;
+    }
+
+    public override bool WantsPitEntry { get { return goingToPit && CanTakeJoker; } }
+
+    bool WantsJoker()
+    {
+        return CanTakeJoker && RaceManager.Instance != null && RaceManager.Instance.pitEntryTarget != null
+            && CurrentLap >= jokerLap;
+    }
+
+    protected override void OnPitExit()
+    {
+        goingToPit = false;
+        agent.Warp(transform.position);
+        SetTarget();
     }
 
     void SetTarget()
     {
+        if (goingToPit)
+        {
+            agent.SetDestination(RaceManager.Instance.pitEntryTarget.position);
+            return;
+        }
+
         int n = waypoints.Length;
         Vector3 prev = waypoints[(index - 1 + n) % n].position;
         Vector3 next = waypoints[(index + 1) % n].position;

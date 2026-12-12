@@ -1,0 +1,70 @@
+using UnityEngine;
+using UnityEngine.AI;
+
+// Oil puddle dropped behind a car. NavMesh Obstacle (carve): AI drivers route around it.
+// A car that drives over it spins out.
+public class OilSlick : MonoBehaviour
+{
+    public const float Radius = 1.4f;
+
+    private Car owner;
+    private float born;
+    private float life;
+    private SpriteRenderer sprite;
+
+    public static OilSlick Spawn(Vector3 position, Car owner, Sprite image, float life)
+    {
+        GameObject go = new GameObject("OilSlick");
+        go.transform.position = new Vector3(position.x, 0f, position.z);
+
+        SphereCollider trigger = go.AddComponent<SphereCollider>();
+        trigger.isTrigger = true;
+        trigger.radius = Radius;
+        trigger.center = Vector3.up * 0.5f;
+
+        NavMeshObstacle obstacle = go.AddComponent<NavMeshObstacle>();
+        obstacle.shape = NavMeshObstacleShape.Capsule;
+        obstacle.radius = Radius;
+        obstacle.height = 2f;
+        obstacle.center = Vector3.up;
+        obstacle.carving = true;
+
+        GameObject visual = new GameObject("Sprite");
+        visual.transform.SetParent(go.transform, false);
+        visual.transform.localPosition = Vector3.up * 0.05f;
+        visual.transform.localRotation = Quaternion.Euler(90f, Random.Range(0f, 360f), 0f);
+        SpriteRenderer sr = visual.AddComponent<SpriteRenderer>();
+        sr.sprite = image != null ? image : PowerManager.CircleSprite(new Color(0.05f, 0.05f, 0.08f, 0.9f));
+        float size = sr.sprite.bounds.size.x;
+        visual.transform.localScale = Vector3.one * (Radius * 2f / size);
+
+        OilSlick oil = go.AddComponent<OilSlick>();
+        oil.owner = owner;
+        oil.born = Time.time;
+        oil.life = life;
+        oil.sprite = sr;
+        return oil;
+    }
+
+    void Update()
+    {
+        float left = born + life - Time.time;
+        if (left <= 0f) { Destroy(gameObject); return; }
+        if (left < 1f)
+        {
+            Color c = sprite.color;
+            c.a = left;
+            sprite.color = c;
+        }
+    }
+
+    void OnTriggerEnter(Collider other)
+    {
+        Car car = other.GetComponentInParent<Car>();
+        if (car == null || car.IsGhost || car.InPit || car.IsSpinning) return;
+        if (car == owner && Time.time - born < 1f) return; // the one who dropped it drives away first
+
+        car.SpinOut(PowerManager.Instance != null ? PowerManager.Instance.spinTime : 1f);
+        if (PowerManager.Instance != null) PowerManager.Instance.Play(PowerManager.Instance.oilHitSound, car);
+    }
+}

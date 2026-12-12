@@ -17,6 +17,6 @@ MonoBehaviour:
   brakePower: 45
   turnSpeed: 180
   grassMultiplier: 0.5
-  pitSpeed: 6
+  pitSpeed: 10
   grip: 20
   carSize: 2
