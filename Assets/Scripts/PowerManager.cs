@@ -11,12 +11,21 @@ public class PowerManager : MonoBehaviour
 {
     public static PowerManager Instance { get; private set; }
 
-    [Header("Icons (HUD)")]
+    [Header("Icons (HUD, round)")]
+    public Sprite emptyIcon;       // shown while the player holds nothing (SkillCircleDefault)
     public Sprite oilIcon;
     public Sprite conesIcon;
     public Sprite lightningIcon;
     public Sprite slowIcon;
     public Sprite ghostIcon;
+
+    [Header("Box sprites (on the road, square)")]
+    public Sprite mysteryBox;      // "?" box: gives a random power
+    public Sprite oilBox;
+    public Sprite conesBox;
+    public Sprite lightningBox;
+    public Sprite slowBox;
+    public Sprite ghostBox;
 
     [Header("World sprites (optional, a simple shape is used if empty)")]
     public Sprite oilSprite;
@@ -203,7 +212,8 @@ public class PowerManager : MonoBehaviour
         if (player == null) player = FindFirstObjectByType<PlayerCar>();
         PowerType held = player != null ? player.HeldPower : PowerType.None;
 
-        Sprite icon = IconFor(held);
+        // Empty hand -> empty circle; otherwise the power's own circle
+        Sprite icon = held == PowerType.None ? emptyIcon : IconFor(held);
         itemIcon.enabled = icon != null;
         itemIcon.sprite = icon;
         if (itemText != null)
@@ -221,6 +231,27 @@ public class PowerManager : MonoBehaviour
             case PowerType.Ghost: return ghostIcon;
         }
         return null;
+    }
+
+    // Square sprite for a box on the road; None = "?" box
+    public Sprite BoxSpriteFor(PowerType p)
+    {
+        switch (p)
+        {
+            case PowerType.Oil: return oilBox;
+            case PowerType.Cones: return conesBox;
+            case PowerType.Lightning: return lightningBox;
+            case PowerType.Slow: return slowBox;
+            case PowerType.Ghost: return ghostBox;
+        }
+        return mysteryBox;
+    }
+
+    // What a box holds each time it appears: "?" or one of the powers, all equally likely
+    public PowerType RandomBoxContent()
+    {
+        PowerType[] options = { PowerType.None, PowerType.Oil, PowerType.Cones, PowerType.Lightning, PowerType.Slow, PowerType.Ghost };
+        return options[Random.Range(0, options.Length)];
     }
 
     // Simple round sprite, used when no image is set

@@ -9,13 +9,15 @@ public static class PowersSetup
 {
     const float S = 160f / 1344f;
     const string SkillFolder = "Assets/img/Skills/";
+    const string CircleFolder = "Assets/img/Skills/SkillCircle/";
 
-    // Box rows across the road (image pixels): top straight, right straight, left straight
+    // How many boxes are on the track at the same time
+    public const int BoxCount = 4;
+
+    // Start spots (image pixels). Only used in the editor: in play mode every box jumps to a random road spot
     static readonly Vector2[] BoxPixels =
     {
-        new Vector2(640f, 92f), new Vector2(640f, 112f), new Vector2(640f, 132f),
-        new Vector2(1180f, 420f), new Vector2(1202f, 420f), new Vector2(1224f, 420f),
-        new Vector2(120f, 430f), new Vector2(140f, 430f), new Vector2(160f, 430f),
+        new Vector2(640f, 112f), new Vector2(1202f, 420f), new Vector2(140f, 430f), new Vector2(640f, 650f),
     };
 
     static Vector3 ToWorld(float x, float y)
@@ -24,11 +26,9 @@ public static class PowersSetup
     }
 
     [MenuItem("Tools/Setup Powers")]
-    static void Setup()
+    public static void Setup()
     {
-        Sprite box = LoadSprite("Box.png");
-        Sprite lightning = LoadSprite("Lightning.png");
-        Sprite oil = LoadSprite("Oil.png");
+        Sprite box = LoadSprite(SkillFolder + "Box.png");
 
         // Keep an existing PowerManager (its icons, sounds and tuning), rebuild only the boxes
         PowerManager pm = Object.FindFirstObjectByType<PowerManager>();
@@ -44,12 +44,28 @@ public static class PowersSetup
             root = new GameObject("Powers");
             pm = root.AddComponent<PowerManager>();
         }
-        if (pm.lightningIcon == null) pm.lightningIcon = lightning;
-        if (pm.oilIcon == null) pm.oilIcon = oil;
+        // Round icons for the HUD slot
+        pm.emptyIcon = LoadSprite(CircleFolder + "SkillCircleDefault.png");
+        pm.oilIcon = LoadSprite(CircleFolder + "OilCircle.png");
+        pm.conesIcon = LoadSprite(CircleFolder + "ConeCircle.png");
+        pm.lightningIcon = LoadSprite(CircleFolder + "LightingCircle.png");
+        pm.slowIcon = LoadSprite(CircleFolder + "SlowCircle.png");
+        pm.ghostIcon = LoadSprite(CircleFolder + "GhostCircle.png");
 
-        // Start spots only matter in the editor: in play mode every box jumps to a random road spot
-        for (int i = 0; i < BoxPixels.Length; i++)
-            MakeBox(root.transform, i, ToWorld(BoxPixels[i].x, BoxPixels[i].y), box);
+        // Square pictures for the boxes on the road
+        pm.mysteryBox = box;
+        pm.oilBox = LoadSprite(SkillFolder + "OilBox.png");
+        pm.conesBox = LoadSprite(SkillFolder + "ConeBox.png");
+        pm.lightningBox = LoadSprite(SkillFolder + "LightningBox.png");
+        pm.slowBox = LoadSprite(SkillFolder + "SlowBox.png");
+        pm.ghostBox = LoadSprite(SkillFolder + "GhostBox.png");
+        EditorUtility.SetDirty(pm);
+
+        for (int i = 0; i < BoxCount; i++)
+        {
+            Vector2 px = BoxPixels[i % BoxPixels.Length];
+            MakeBox(root.transform, i, ToWorld(px.x, px.y), box);
+        }
 
         BuildHud(pm);
 
@@ -83,7 +99,11 @@ public static class PowersSetup
         pb.visual = pivot.transform;
     }
 
-    static void BuildHud(PowerManager pm)
+    // Item slot position: distance from the bottom of the screen and circle size (pixels)
+    const float SlotBottom = 8f;
+    const float SlotSize = 140f;
+
+    public static void BuildHud(PowerManager pm)
     {
         GameObject ui = GameObject.Find("RaceUI");
         if (ui == null) { Debug.LogWarning("RaceUI not found: run Tools > Setup Race first for the item slot."); return; }
@@ -93,18 +113,19 @@ public static class PowersSetup
 
         GameObject panel = new GameObject("ItemPanel", typeof(RectTransform), typeof(Image));
         panel.transform.SetParent(ui.transform, false);
-        panel.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.55f);
+        panel.GetComponent<Image>().color = Color.clear;   // the circle picture is the frame now
         RectTransform pr = panel.GetComponent<RectTransform>();
         pr.anchorMin = pr.anchorMax = pr.pivot = new Vector2(0.5f, 0f);
-        pr.anchoredPosition = new Vector2(0f, 20f);
-        pr.sizeDelta = new Vector2(170f, 190f);
+        pr.anchoredPosition = new Vector2(0f, SlotBottom);
+        pr.sizeDelta = new Vector2(SlotSize, SlotSize);
 
+        // The circle fills the whole slot
         GameObject icon = new GameObject("ItemIcon", typeof(RectTransform), typeof(Image));
         icon.transform.SetParent(panel.transform, false);
         RectTransform ir = icon.GetComponent<RectTransform>();
-        ir.anchorMin = ir.anchorMax = ir.pivot = new Vector2(0.5f, 1f);
-        ir.anchoredPosition = new Vector2(0f, -10f);
-        ir.sizeDelta = new Vector2(140f, 140f);
+        ir.anchorMin = Vector2.zero;
+        ir.anchorMax = Vector2.one;
+        ir.offsetMin = ir.offsetMax = Vector2.zero;
         Image iconImage = icon.GetComponent<Image>();
         iconImage.preserveAspect = true;
         iconImage.raycastTarget = false;
@@ -113,24 +134,24 @@ public static class PowersSetup
         GameObject text = new GameObject("ItemText", typeof(RectTransform));
         text.transform.SetParent(panel.transform, false);
         TextMeshProUGUI t = text.AddComponent<TextMeshProUGUI>();
-        t.alignment = TextAlignmentOptions.Bottom;
-        t.fontSize = 30;
+        t.alignment = TextAlignmentOptions.BottomLeft;
+        t.fontSize = 36;
         t.fontStyle = FontStyles.Bold;
         t.color = Color.white;
         t.raycastTarget = false;
+        // "SPACE" sits next to the circle (bottom right), so the slot can go low on the screen
         RectTransform tr = text.GetComponent<RectTransform>();
-        tr.anchorMin = new Vector2(0f, 0f);
-        tr.anchorMax = new Vector2(1f, 1f);
-        tr.offsetMin = new Vector2(5f, 6f);
-        tr.offsetMax = new Vector2(-5f, -5f);
+        tr.anchorMin = tr.anchorMax = new Vector2(1f, 0f);
+        tr.pivot = Vector2.zero;
+        tr.anchoredPosition = new Vector2(6f, 12f);
+        tr.sizeDelta = new Vector2(140f, 40f);
 
         pm.itemIcon = iconImage;
         pm.itemText = t;
     }
 
-    static Sprite LoadSprite(string file)
+    static Sprite LoadSprite(string path)
     {
-        string path = SkillFolder + file;
         TextureImporter ti = AssetImporter.GetAtPath(path) as TextureImporter;
         if (ti == null) { Debug.LogWarning(path + " not found."); return null; }
         if (ti.textureType != TextureImporterType.Sprite || ti.textureCompression != TextureImporterCompression.Uncompressed)

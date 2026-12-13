@@ -10,7 +10,7 @@ public class RaceManager : MonoBehaviour
     public static RaceManager Instance { get; private set; }
 
     [Header("Race")]
-    public int totalLaps = 3;
+    public int totalLaps = 5;
     public float countdownTime = 3f;
     public Transform waypointRoot;
     public Transform finishLine;
