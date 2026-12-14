@@ -28,6 +28,7 @@ public class CountdownVideo : MonoBehaviour
 
         player.playOnAwake = false;
         player.isLooping = false;
+        player.SetDirectAudioMute(0, !GameAudio.SfxOn);
         player.renderMode = VideoRenderMode.RenderTexture;
         player.targetTexture = texture;
 

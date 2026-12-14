@@ -31,6 +31,14 @@ public class PowerManager : MonoBehaviour
     public Sprite oilSprite;
     public Sprite coneSprite;
 
+    [Header("Effects (Tools > Apply Visuals fills these)")]
+    public Sprite boostFlameSprite;
+    public Sprite slowAuraSprite;
+    public Sprite spinStarsSprite;
+    public Sprite sparkSprite;
+    public Sprite sparkleSprite;
+    public Sprite playerMarkerSprite;
+
     [Header("Sounds (optional)")]
     public AudioClip pickupSound;
     public AudioClip oilSound;
@@ -201,7 +209,7 @@ public class PowerManager : MonoBehaviour
 
     public void Play(AudioClip clip, Car source)
     {
-        if (clip == null) return;
+        if (clip == null || !GameAudio.SfxOn) return;
         float v = source is PlayerCar ? volume : volume * 0.5f; // other cars a bit quieter
         audioSource.PlayOneShot(clip, v);
     }
