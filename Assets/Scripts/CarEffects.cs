@@ -12,6 +12,8 @@ public class CarEffects : MonoBehaviour
     private SpriteRenderer stars;
     private SpriteRenderer marker;
     private float lastSpark;
+    private SpriteRenderer body;
+    private SpriteRenderer shadow;
 
     void Start()
     {
@@ -24,6 +26,15 @@ public class CarEffects : MonoBehaviour
         aura = Make("Aura", pm.slowAuraSprite, -2);
         stars = Make("Stars", pm.spinStarsSprite, 3);
         if (car is PlayerCar) marker = Make("Marker", pm.playerMarkerSprite, 5);
+
+        // Soft drop shadow: a dark copy of the car picture, shifted down-right
+        foreach (SpriteRenderer sr in GetComponentsInChildren<SpriteRenderer>())
+            if (sr.sprite != null) { body = sr; break; }
+        if (body != null)
+        {
+            shadow = Make("Shadow", body.sprite, body.sortingOrder - 1);
+            shadow.gameObject.SetActive(true);
+        }
     }
 
     SpriteRenderer Make(string label, Sprite sprite, int order)
@@ -41,6 +52,21 @@ public class CarEffects : MonoBehaviour
 
     void LateUpdate()
     {
+        if (shadow != null && body != null)
+        {
+            Transform s = shadow.transform;
+            float off = Length * 0.07f;
+            Vector3 bp = body.transform.position;
+            s.position = new Vector3(bp.x + off, Mathf.Max(bp.y - 0.01f, 0.06f), bp.z - off);   // just above the ground; drawn under the car by sorting order
+            s.rotation = body.transform.rotation;
+            s.localScale = body.transform.lossyScale;
+            shadow.sprite = body.sprite;
+            shadow.flipX = body.flipX;
+            shadow.flipY = body.flipY;
+            shadow.color = new Color(0f, 0f, 0f, 0.35f * body.color.a);
+            shadow.enabled = body.enabled;
+        }
+
         float m = speed != null ? speed.Multiplier : 1f;
         Vector3 forward = transform.forward;
 
@@ -106,13 +132,16 @@ public class CarEffects : MonoBehaviour
         if (c.relativeVelocity.magnitude < 4f || Time.time - lastSpark < 0.15f) return;
         lastSpark = Time.time;
         PowerManager pm = PowerManager.Instance;
+        // Crash sound only for the player's car (5 AI cars bumping would be noisy)
+        if (pm != null && SoundBank.Get != null && SoundBank.Get.crash != null && GetComponent<PlayerCar>() != null)
+            pm.Play(SoundBank.Get.crash, GetComponent<Car>());
         if (pm != null && pm.sparkSprite != null && c.contactCount > 0)
             EffectBurst.Spawn(pm.sparkSprite, c.GetContact(0).point, 1.8f, 0.3f);
     }
 
     void OnDestroy()
     {
-        foreach (SpriteRenderer sr in new[] { flame, aura, stars, marker })
+        foreach (SpriteRenderer sr in new[] { flame, aura, stars, marker, shadow })
             if (sr != null) Destroy(sr.gameObject);
     }
 }

@@ -81,6 +81,19 @@ public class PowerManager : MonoBehaviour
         audioSource = gameObject.AddComponent<AudioSource>();
         audioSource.playOnAwake = false;
         audioSource.spatialBlend = 0f;
+
+        // Empty sound slots are filled from the SoundBank
+        SoundBank b = SoundBank.Get;
+        if (b != null)
+        {
+            pickupSound = SoundBank.Pick(pickupSound, b.pickup);
+            oilSound = SoundBank.Pick(oilSound, b.oil);
+            oilHitSound = SoundBank.Pick(oilHitSound, b.oilHit);
+            conesSound = SoundBank.Pick(conesSound, b.cones);
+            lightningSound = SoundBank.Pick(lightningSound, b.lightning);
+            slowSound = SoundBank.Pick(slowSound, b.slow);
+            ghostSound = SoundBank.Pick(ghostSound, b.ghost);
+        }
     }
 
     void Update()
@@ -225,7 +238,7 @@ public class PowerManager : MonoBehaviour
         itemIcon.enabled = icon != null;
         itemIcon.sprite = icon;
         if (itemText != null)
-            itemText.text = held == PowerType.None ? "" : (icon == null ? held.ToString().ToUpper() + "\n" : "") + "<size=60%>SPACE</size>";
+            itemText.text = held == PowerType.None ? "" : (icon == null ? held.ToString().ToUpper() + "\n" : "") + Loc.T("<size=60%>SPACE</size>", "<size=60%>BOŞLUK</size>");
     }
 
     public Sprite IconFor(PowerType p)

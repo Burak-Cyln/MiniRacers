@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cde404c4323be434a9ca5b29fba03613, type: 3}
+  m_Name: SoundBank
+  m_EditorClassIdentifier: Assembly-CSharp::SoundBank
+  music: {fileID: 8300000, guid: a968c9f07d9909e40886176debe5ccc3, type: 3}
+  countdown: {fileID: 8300000, guid: ff563ac00be72af4484c0f346cf8e311, type: 3}
+  hover: {fileID: 8300000, guid: 392c8b333c1b82c48939182312224a0f, type: 3}
+  click: {fileID: 8300000, guid: 58f55a2dc09b72340ab56f7771392a50, type: 3}
+  pickup: {fileID: 8300000, guid: 50f09111d844a844e9994096cf3da3e2, type: 3}
+  oil: {fileID: 8300000, guid: 11baab9b81bdd31438e02feaa780bd78, type: 3}
+  oilHit: {fileID: 8300000, guid: 154e898cdd2372d46ad9b6f61ccc8866, type: 3}
+  cones: {fileID: 8300000, guid: e1ac43b81c6db49418105e88f269df77, type: 3}
+  lightning: {fileID: 8300000, guid: be5cae8d60460e244a6524e53d1e7543, type: 3}
+  slow: {fileID: 8300000, guid: 25e11d580ac700c45a0e486720637f3e, type: 3}
+  ghost: {fileID: 8300000, guid: 609dffdba2f7d0244bb367640bd1c889, type: 3}
+  crash: {fileID: 8300000, guid: 44cdd44ebe7ad7747975818b76fdaaa2, type: 3}
+  finish: {fileID: 8300000, guid: 25d0ee3810f1acc4ea5cac4cb679b920, type: 3}
+  musicVolume: 0.45

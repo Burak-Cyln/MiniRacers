@@ -19,6 +19,8 @@ public class MainMenu : MonoBehaviour
     public GameObject howToPanel;
     public RectTransform howToBoard;
     public string gameScene = "GameScreen";
+    [Tooltip("Seconds after the menu opens before the buttons slide in")]
+    public float buttonsDelay = 0.3f;
 
     [Header("Sounds (optional)")]
     public AudioClip hoverSound;
@@ -34,8 +36,14 @@ public class MainMenu : MonoBehaviour
     void Awake()
     {
         Instance = this;
+        ClickOnPress.ApplyToAll();
         source = gameObject.AddComponent<AudioSource>();
         source.playOnAwake = false;
+        if (SoundBank.Get != null)
+        {
+            hoverSound = SoundBank.Pick(hoverSound, SoundBank.Get.hover);
+            clickSound = SoundBank.Pick(clickSound, SoundBank.Get.click);
+        }
 
         home = new Vector2[buttons.Length];
         for (int i = 0; i < buttons.Length; i++)
@@ -55,8 +63,8 @@ public class MainMenu : MonoBehaviour
 
     void Update()
     {
-        // Buttons come in when the logo lands (or after 2.5 s in any case)
-        if (shownAt < 0f && (intro == null || intro.LogoLanded || Time.timeSinceLevelLoad > 2.5f)) shownAt = Time.time;
+        // Buttons come in right after the screen fades in
+        if (shownAt < 0f && Time.timeSinceLevelLoad > buttonsDelay) shownAt = Time.time;
 
         if (shownAt >= 0f)
         {
@@ -78,6 +86,27 @@ public class MainMenu : MonoBehaviour
             howToBoard.localScale = Vector3.one * Mathf.LerpUnclamped(0.7f, 1f, BackOut(p));
             if (Input.GetKeyDown(KeyCode.Escape)) CloseHowTo();
         }
+    }
+
+    // Red slash over a switched-off sound icon (made in code, no picture needed)
+    static GameObject OffMark(Image icon)
+    {
+        Transform t = icon.transform.Find("OffMark");
+        if (t != null) return t.gameObject;
+
+        GameObject go = new GameObject("OffMark", typeof(RectTransform), typeof(Image), typeof(Outline));
+        RectTransform r = (RectTransform)go.transform;
+        r.SetParent(icon.transform, false);
+        float w = Mathf.Max(icon.rectTransform.rect.width, 60f);
+        r.sizeDelta = new Vector2(w * 1.05f, w * 0.12f);
+        r.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        Image img = go.GetComponent<Image>();
+        img.color = new Color(0.92f, 0.12f, 0.12f, 1f);
+        img.raycastTarget = false;
+        Outline o = go.GetComponent<Outline>();
+        o.effectColor = new Color(0.15f, 0f, 0f, 0.9f);
+        o.effectDistance = new Vector2(3f, -3f);
+        return go;
     }
 
     // Sound switches stay still: no grow / wiggle on hover
@@ -172,6 +201,7 @@ public class MainMenu : MonoBehaviour
         if (icon != null)
         {
             icon.color = on ? Color.white : new Color(0.4f, 0.4f, 0.4f, 0.85f);
+            OffMark(icon).SetActive(!on);
             if (t != null) t.text = "";
             return;
         }

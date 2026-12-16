@@ -8,7 +8,7 @@ public class DifficultyOption : MonoBehaviour, IPointerEnterHandler, IPointerExi
     public TMP_Text label;
     private bool over;
 
-    public void OnPointerEnter(PointerEventData e) { over = true; MainMenu.Instance.PlayHover(); }
+    public void OnPointerEnter(PointerEventData e) { over = true; if (MainMenu.Instance != null) MainMenu.Instance.PlayHover(); }
     public void OnPointerExit(PointerEventData e) { over = false; }
 
     void OnDisable() { over = false; if (label != null) label.transform.localScale = Vector3.one; }

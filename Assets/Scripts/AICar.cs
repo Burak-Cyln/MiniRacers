@@ -34,6 +34,9 @@ public class AICar : Car
 
     void Start()
     {
+        // Default "AI 1".."AI 5" names become racing names that match the car colour
+        if (string.IsNullOrEmpty(driverName) || driverName.StartsWith("AI")) driverName = RacingName();
+
         if (waypoints == null || waypoints.Length == 0)
         {
             Transform root = GameObject.Find("Waypoints").transform;
@@ -56,7 +59,8 @@ public class AICar : Car
         cornerSkill = Random.Range(corner.x, corner.y);
         stats = Instantiate(stats);
         stats.maxSpeed *= GameSettings.AISpeed;
-        stats.acceleration *= GameSettings.AISpeed;
+        // Only Hard pulls away faster; weaker acceleration made easy drivers bunch up and bump
+        stats.acceleration *= Mathf.Max(1f, GameSettings.AISpeed);
 
         SetTarget();
     }
@@ -205,7 +209,13 @@ public class AICar : Car
         if (Physics.SphereCast(origin, 0.7f, transform.forward, out hit, 8f))
         {
             Car other = hit.collider.GetComponentInParent<Car>();
-            if (other != null && other != this && other.Speed < Speed + 1f && Time.time > overtakeUntil)
+            if (other != null && (other == this || other.IsGhost || other.Finished || IsGhost)) other = null;
+
+            // Too close behind a slower car: ease off instead of ramming it
+            if (other != null && hit.distance < 3.5f && other.Speed < Speed)
+                gas = Mathf.Min(gas, Mathf.Max(0.25f, other.Speed / stats.maxSpeed));
+
+            if (other != null && other.Speed < Speed + 1f && Time.time > overtakeUntil)
             {
                 float sideOfOther = Vector3.Dot(other.transform.position - transform.position, transform.right);
                 overtakeOffset = sideOfOther > 0f ? -1.6f : 1.6f;
@@ -263,5 +273,19 @@ public class AICar : Car
         if (ahead.sqrMagnitude > 0.01f) rb.rotation = Quaternion.LookRotation(ahead);
         rb.linearVelocity = Vector3.zero;
         SetTarget();
+    }
+
+    string RacingName()
+    {
+        SpriteRenderer body = GetComponentInChildren<SpriteRenderer>();
+        string pic = body != null && body.sprite != null ? body.sprite.name.ToLower() : "";
+        if (pic.Contains("black")) return "Night Shadow";
+        if (pic.Contains("blue")) return "Blue Thunder";
+        if (pic.Contains("green")) return "Venom";
+        if (pic.Contains("red")) return "Red Fury";
+        if (pic.Contains("white")) return "Ice Storm";
+        if (pic.Contains("yellow")) return "Yellow Flash";
+        string[] spare = { "Nitro Nick", "Turbo Tina", "Max Blaze", "Rocket Rex", "Viper" };
+        return spare[Mathf.Abs(name.GetHashCode()) % spare.Length];
     }
 }

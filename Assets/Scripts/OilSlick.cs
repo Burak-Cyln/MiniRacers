@@ -5,7 +5,10 @@ using UnityEngine.AI;
 // A car that drives over it spins out.
 public class OilSlick : MonoBehaviour
 {
-    public const float Radius = 1.4f;
+    public const float Radius = 1.4f;          // size of the picture (and what AI drivers avoid)
+    // The puddle in the picture is a blob, smaller than the picture's square.
+    // The hit circle matches the blob: a wheel touching the puddle's edge counts, passing next to it does not.
+    public const float HitRadius = Radius * 0.8f;
 
     private Car owner;
     private float born;
@@ -19,7 +22,7 @@ public class OilSlick : MonoBehaviour
 
         SphereCollider trigger = go.AddComponent<SphereCollider>();
         trigger.isTrigger = true;
-        trigger.radius = Radius;
+        trigger.radius = HitRadius;
         trigger.center = Vector3.up * 0.5f;
 
         NavMeshObstacle obstacle = go.AddComponent<NavMeshObstacle>();

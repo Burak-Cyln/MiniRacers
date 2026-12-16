@@ -52,6 +52,8 @@ public class IntroScreen : MonoBehaviour
         audioSource.playOnAwake = false;
 
         if (logo != null) logoHome = logo.anchoredPosition;
+        if (logo != null && logo.GetComponent<LogoFX>() == null && logo.GetComponent<UnityEngine.UI.Image>() != null)
+            logo.gameObject.AddComponent<LogoFX>();   // wave, shine and sparkles on the title
         flameScale = new Vector3[flames.Length];
         for (int i = 0; i < flames.Length; i++) flameScale[i] = flames[i].localScale;
 
@@ -66,7 +68,8 @@ public class IntroScreen : MonoBehaviour
     void Start()
     {
         start = Time.time;
-        if (music != null)
+        // The SoundBank music (MusicPlayer) plays through the whole game, so no second track here
+        if (music != null && (SoundBank.Get == null || SoundBank.Get.music == null))
         {
             musicSource = gameObject.AddComponent<AudioSource>();
             musicSource.clip = music;
@@ -124,8 +127,10 @@ public class IntroScreen : MonoBehaviour
         {
             if (!landed) { landed = true; Play(logoLandSound); }
             float b = t - logoDelay - logoDropTime;
-            logo.anchoredPosition = logoHome + new Vector2(0f, Mathf.Sin(b * 1.6f) * 6f);
-            logo.localScale = Vector3.one * (1f + Mathf.Sin(b * 2f) * 0.015f);
+            // Soft float: up/down, a tiny tilt and a gentle "breath"
+            logo.anchoredPosition = logoHome + new Vector2(0f, Mathf.Sin(b * 1.3f) * 12f);
+            logo.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(b * 0.8f) * 1.2f);
+            logo.localScale = Vector3.one * (1f + Mathf.Sin(b * 1.9f) * 0.02f);
             ready = true;
         }
 
