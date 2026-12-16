@@ -51,7 +51,12 @@ public class AICar : Car
         jokerLap = Random.Range(1, Mathf.Max(1, laps - 1) + 1);
 
         lineOffset = Random.Range(-1.8f, 1.8f);
-        cornerSkill = Random.Range(0.85f, 1f);
+        // Difficulty chosen in the menu: own copy of the stats, faster or slower
+        Vector2 corner = GameSettings.AICorner;
+        cornerSkill = Random.Range(corner.x, corner.y);
+        stats = Instantiate(stats);
+        stats.maxSpeed *= GameSettings.AISpeed;
+        stats.acceleration *= GameSettings.AISpeed;
 
         SetTarget();
     }

@@ -62,6 +62,8 @@ public abstract class Car : MonoBehaviour
         effect = GetComponent<SpeedEffect>();
         rb = GetComponent<Rigidbody>();
         body = GetComponentInChildren<SpriteRenderer>();
+        if (GetComponent<CarSmoke>() == null) gameObject.AddComponent<CarSmoke>();
+        if (GetComponent<CarEffects>() == null) gameObject.AddComponent<CarEffects>();
     }
 
     protected abstract void ReadInput();

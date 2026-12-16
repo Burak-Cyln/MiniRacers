@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// "?" box on the track. It appears at a random spot on the road (TrackSpawner);
-// after a car picks it up it comes back somewhere else.
+// Power box on the track. It appears at a random spot on the road (TrackSpawner);
+// after a car picks it up it comes back somewhere else, with a new random content.
 [RequireComponent(typeof(BoxCollider))]
 public class PowerBox : MonoBehaviour
 {
@@ -11,6 +11,8 @@ public class PowerBox : MonoBehaviour
     private float hiddenUntil;
     private bool waitingToMove;
     private BoxCollider box;
+    private SpriteRenderer sr;
+    private PowerType content;  // None = "?" box (random power)
 
     static readonly List<PowerBox> all = new List<PowerBox>();
 
@@ -28,26 +30,37 @@ public class PowerBox : MonoBehaviour
 
     void Start()
     {
-        ApplySize();
+        if (visual != null) sr = visual.GetComponentInChildren<SpriteRenderer>();
+        box.center = Vector3.up;
         Relocate();
+    }
+
+    // Picks what the box holds this time and shows the matching picture
+    void PickContent()
+    {
+        PowerManager pm = PowerManager.Instance;
+        if (pm == null) return;
+
+        content = pm.RandomBoxContent();
+        Sprite s = pm.BoxSpriteFor(content);
+        if (sr != null && s != null) sr.sprite = s;
+        ApplySize();
     }
 
     void ApplySize()
     {
         float size = PowerManager.Instance != null ? PowerManager.Instance.boxSize : 2.6f;
-        box.center = Vector3.up;
         box.size = new Vector3(size, 2f, size);
 
-        if (visual != null && visual.childCount > 0)
-        {
-            SpriteRenderer sr = visual.GetComponentInChildren<SpriteRenderer>();
-            if (sr != null && sr.sprite != null)
-                sr.transform.localScale = Vector3.one * (size / sr.sprite.bounds.size.x);
-        }
+        // Pictures can have different pixel sizes: scale each one to the same box size
+        if (sr != null && sr.sprite != null)
+            sr.transform.localScale = Vector3.one * (size / sr.sprite.bounds.size.x);
     }
 
     void Relocate()
     {
+        PickContent();
+
         PowerManager pm = PowerManager.Instance;
         List<Vector3> avoid = new List<Vector3>();
         foreach (PowerBox other in all)
@@ -96,8 +109,10 @@ public class PowerBox : MonoBehaviour
         Car car = other.GetComponentInParent<Car>();
         if (car == null || car.HeldPower != PowerType.None || PowerManager.Instance == null) return;
 
-        car.HeldPower = PowerManager.Instance.RandomPower(car);
+        // "?" box: random power (by race position); other boxes: the power on the picture
+        car.HeldPower = content == PowerType.None ? PowerManager.Instance.RandomPower(car) : content;
         PowerManager.Instance.Play(PowerManager.Instance.pickupSound, car);
+        EffectBurst.Spawn(PowerManager.Instance.sparkleSprite, transform.position, PowerManager.Instance.boxSize * 1.6f, 0.5f);
 
         hiddenUntil = Time.time + PowerManager.Instance.respawnTime;
         waitingToMove = true;
