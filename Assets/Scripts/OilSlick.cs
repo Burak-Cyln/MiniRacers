@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -14,6 +15,22 @@ public class OilSlick : MonoBehaviour
     private float born;
     private float life;
     private SpriteRenderer sprite;
+    private Collider hit;
+    private NavMeshObstacle block;
+
+    static readonly List<OilSlick> all = new List<OilSlick>();
+    void OnEnable() { all.Add(this); }
+    void OnDisable() { all.Remove(this); }
+
+    // Rewind: puddles dropped after that moment never existed, the others get their time back
+    public static void GoBack(float moment, float seconds)
+    {
+        for (int i = all.Count - 1; i >= 0; i--)
+        {
+            if (all[i].born > moment) Destroy(all[i].gameObject);
+            else all[i].born += seconds;
+        }
+    }
 
     public static OilSlick Spawn(Vector3 position, Car owner, Sprite image, float life)
     {
@@ -46,19 +63,22 @@ public class OilSlick : MonoBehaviour
         oil.born = Time.time;
         oil.life = life;
         oil.sprite = sr;
+        oil.hit = trigger;
+        oil.block = obstacle;
         return oil;
     }
 
     void Update()
     {
-        float left = born + life - Time.time;
-        if (left <= 0f) { Destroy(gameObject); return; }
-        if (left < 1f)
-        {
-            Color c = sprite.color;
-            c.a = left;
-            sprite.color = c;
-        }
+        // A dried puddle is only hidden at first: a rewind may bring it back
+        float now = RewindManager.Clock;
+        float left = born + life - now;
+        if (left < -RewindManager.Seconds - 1f) { Destroy(gameObject); return; }
+        bool there = left > 0f && now >= born;
+        if (sprite.enabled != there) sprite.enabled = hit.enabled = block.enabled = there;
+        Color c = sprite.color;
+        c.a = Mathf.Clamp01(left);
+        sprite.color = c;
     }
 
     void OnTriggerEnter(Collider other)

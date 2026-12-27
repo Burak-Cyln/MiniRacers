@@ -51,6 +51,8 @@ public class RaceManager : MonoBehaviour
     void Awake()
     {
         Instance = this;
+        if (Tutorial.Active)      // practice: the player is alone on the track
+            foreach (AICar rival in FindObjectsByType<AICar>(FindObjectsSortMode.None)) rival.gameObject.SetActive(false);
 
         if (waypointRoot == null) waypointRoot = GameObject.Find("Waypoints").transform;
         int n = waypointRoot.childCount;
@@ -86,6 +88,31 @@ public class RaceManager : MonoBehaviour
             RectTransform slot = (RectTransform)pm.itemIcon.transform.parent;
             slot.anchoredPosition = new Vector2(slot.anchoredPosition.x, -slot.sizeDelta.y * 0.015f);
         }
+
+        if (NightMode.On) NightMode.Apply(cars);
+        BuildLapBoard();
+
+        // The clock's gold edge starts exactly as high as the lap panel's (the pictures have different borders)
+        if (timerText != null)
+        {
+            RectTransform clock = (RectTransform)timerText.transform.parent;
+            clock.anchoredPosition = new Vector2(clock.anchoredPosition.x, -22f);
+        }
+
+        // Computer: the whole track, on every screen shape. Phone: follows the player
+        if (Camera.main != null)
+        {
+            TrackCamera view = Camera.main.gameObject.AddComponent<TrackCamera>();
+            if (MobileControls.IsPhone) view.Follow(player);
+        }
+
+        // Phone: touch buttons (does nothing on a computer)
+        if (centerText != null) MobileControls.Create(centerText.transform.parent, player);
+
+        // The player's rewind power (after MobileControls: its button sits there on a phone)
+        if (centerText != null) RewindManager.Create(centerText.transform.parent, player, cars, lapText);
+
+        if (Tutorial.Active && centerText != null) Tutorial.Create(centerText.transform.parent, player, lapText);
     }
 
     // An invisible wall along the PIT IN dashed line. Every car ignores it at the
@@ -124,6 +151,29 @@ public class RaceManager : MonoBehaviour
         BlockPit(car);
     }
 
+    // ---------------- Rewind ----------------
+
+    public void ShowTime(float time) { RaceTime = time; }
+
+    public void GoBack(float time)
+    {
+        RaceTime = time;
+        rewoundLap = player.LapsCompleted;   // this lap cannot become a record
+        lapSeen = player.LapsCompleted;
+        finishOrder.RemoveAll(c => !c.Finished);   // they are racing again
+        if (centerText != null) centerText.text = "";
+    }
+
+    // Is the pit entrance a wall for this car? Same rules as during the race
+    public void RefreshPitBlock(Car car)
+    {
+        if (pitBlocker == null) return;
+        bool lastLap = totalLaps > 1 && car.CurrentLap >= totalLaps;
+        bool solid = (car.JokerDone && !car.InPit) || lastLap;
+        foreach (Collider col in car.GetComponentsInChildren<Collider>())
+            Physics.IgnoreCollision(col, pitBlocker, !solid);
+    }
+
     // From now on the pit blocker is solid for this car
     public void BlockPit(Car car)
     {
@@ -135,7 +185,7 @@ public class RaceManager : MonoBehaviour
     void Update()
     {
         // ESC: pause / continue (only while racing)
-        if (!playerDone && Input.GetKeyDown(KeyCode.Escape)) SetPaused(!paused);   // also during 3-2-1
+        if (!playerDone && GameInput.BackDown) SetPaused(!paused);   // also during 3-2-1
         if (paused) return;
 
         if (!Started && countdownVideo != null && !countdownVideo.Failed)
@@ -161,6 +211,7 @@ public class RaceManager : MonoBehaviour
 
         // The race clock keeps running for the cars still racing (their finish times)
         RaceTime += Time.deltaTime;
+        CheckLap();
         if (centerText != null && Time.time > messageUntil) centerText.text = "";
 
         UpdateHud();
@@ -180,12 +231,14 @@ public class RaceManager : MonoBehaviour
         if (car.CurrentLap == totalLaps && totalLaps > 1) BlockPit(car);
 
         if (car == player && car.CurrentLap == totalLaps)
-            SetCenter(car.JokerDone ? Loc.T("FINAL LAP", "SON TUR") : Loc.T("FINAL LAP\n<size=50%>Pit Lap missed: DSQ!</size>", "SON TUR\n<size=50%>Pit Lap kaçtı: DİSKALİFİYE!</size>"), 2.5f);
+            ShowBanner(Loc.TR ? "FinalLapTR" : "FinalLapEN", 560f, 1.8f, car.JokerDone ? "" : "<color=#FF6B6B>" + Loc.T("Pit Lap missed: DISQUALIFIED!", "Pit Lap kaçtı: DİSKALİFİYE!") + "</color>");
     }
 
     public void OnPitEntered(Car car)
     {
-        if (car == player) ShowBanner("PitLap", 380f, 1.6f);
+        if (car != player) return;
+        ShowBanner("PitLap", 380f, 1.6f);
+        Missions.Add("pit");
     }
 
     public void OnCarFinished(Car car)
@@ -204,6 +257,19 @@ public class RaceManager : MonoBehaviour
         if (car == player)
         {
             playerDone = true;
+            // Coins for the first three (none when disqualified)
+            int place = GetStandings().IndexOf(car) + 1;
+            prize = car.JokerDone && !Tutorial.Active ? Garage.PrizeFor(place) : 0;
+            if (NightMode.On) prize = Mathf.RoundToInt(prize * NightMode.PrizeBonus / 5f) * 5;   // 120, 85, 60
+            if (car.JokerDone)
+            {
+                Missions.Add("race");
+                if (place <= 3) Missions.Add("podium");
+                if (place == 1) Missions.Add("win");
+                if (NightMode.On) Missions.Add("night");
+                if (GameSettings.Difficulty == 2) Missions.Add("hard");
+            }
+            if (prize > 0) Garage.AddCoins(prize);
             // "FINISH!" first, then the results table
             if (car.JokerDone) ShowFinishBanner();
             else SetCenter(Loc.T("DISQUALIFIED\n<size=50%>No Pit Lap</size>", "DİSKALİFİYE\n<size=50%>Pit Lap yapılmadı</size>"), 2f);
@@ -249,10 +315,74 @@ public class RaceManager : MonoBehaviour
             jokerText.text = "Pit Lap: " + "<size=82%><color=" + col + ">" + state + "</color></size>";
         }
         UpdateStandings(standings);
+        UpdateLapBoard();
         if (timerText != null) timerText.text = FormatTime(playerDone ? player.FinishTime : RaceTime);
     }
 
+    // ---------------- Lap times ----------------
+
+    private readonly Dictionary<int, float> lapStart = new Dictionary<int, float>();   // race time at the start of each lap
+    private int lapSeen = -1, rewoundLap = -1;
+    private bool lapCrashed, newRecord;
+    private float raceBest;          // fastest lap of this race
+    private readonly TMP_Text[] lapBoard = new TMP_Text[4];
+
+    public void PlayerCrashed() { lapCrashed = true; }
+
+    void CheckLap()
+    {
+        if (player == null || player.LapsCompleted == lapSeen) return;
+        int laps = player.LapsCompleted;
+        float start;
+        if (laps == lapSeen + 1 && lapSeen >= 0 && lapStart.TryGetValue(lapSeen, out start)) LapDone(lapSeen, RaceTime - start);
+        lapSeen = laps;
+        lapStart[laps] = RaceTime;
+        lapCrashed = false;
+    }
+
+    void LapDone(int lap, float time)
+    {
+        Missions.Add("lap");
+        if (!lapCrashed) Missions.Add("clean");
+        if (Tutorial.Active || lap == rewoundLap) return;   // a lap with a rewind does not count
+        if (raceBest <= 0f || time < raceBest) raceBest = time;
+
+        float best = GameSettings.BestLap;
+        if (best > 0f && time >= best) return;
+        GameSettings.BestLap = time;
+        if (best <= 0f) return;                             // the very first lap: nothing to beat yet
+        newRecord = true;
+        if (!playerDone) ShowBanner(Loc.TR ? "RecordTR" : "RecordEN", 560f, 1.8f, FormatTime(time));
+    }
+
+    // Under the clock, just as wide: this lap and the best lap ever
+    void BuildLapBoard()
+    {
+        if (timerText == null || Tutorial.Active) return;
+        RectTransform clock = (RectTransform)timerText.transform.parent;
+        RectTransform r = UiKit.Rect("LapBoard", clock, new Vector2(0.5f, 0f), new Vector2(0f, -38f), new Vector2(clock.sizeDelta.x - 8f, 68f));
+        UiKit.Framed(r, UiKit.Gold, 4f);
+        float w = clock.sizeDelta.x - 8f;
+        for (int i = 0; i < 4; i++)      // names on the left, times on the right
+        {
+            Vector2 pos = new Vector2(i % 2 == 0 ? -w * 0.5f + 82f : w * 0.5f - 66f, i < 2 ? 14.5f : -14.5f);
+            lapBoard[i] = UiKit.Label("Text" + i, r, UiKit.Middle, pos, new Vector2(i % 2 == 0 ? 132f : 100f, 30f), 23, i < 2 ? Color.white : new Color(1f, 0.83f, 0.3f), lapText);
+            lapBoard[i].alignment = i % 2 == 0 ? TextAlignmentOptions.Left : TextAlignmentOptions.Right;
+        }
+    }
+
+    void UpdateLapBoard()
+    {
+        if (lapBoard[0] == null) return;
+        float start, best = GameSettings.BestLap;
+        lapBoard[0].text = Loc.T("This lap", "Bu tur");
+        lapBoard[1].text = lapSeen >= 0 && !playerDone && lapStart.TryGetValue(lapSeen, out start) ? FormatTime(Mathf.Max(0f, RaceTime - start)) : "-";
+        lapBoard[2].text = Loc.T("Best lap", "En iyi tur");
+        lapBoard[3].text = best > 0f ? FormatTime(best) : "-";
+    }
+
     private bool finishPlayed;
+    private int prize;
 
     void ShowResults()
     {
@@ -264,7 +394,7 @@ public class RaceManager : MonoBehaviour
         }
         if (resultsText == null) return;
 
-        if (resultRows == null) BuildResultRows();
+        if (resultRows == null) { BuildResultRows(); BuildPrize(); }
 
         List<Car> standings = GetStandings();
         string[] medal = { "#FFD34D", "#D9E2EC", "#E0965A" };
@@ -358,6 +488,29 @@ public class RaceManager : MonoBehaviour
             row.time = NewText(panel, "Time" + i, new Vector2(xTime, y), new Vector2(150f, 46f), 30, TextAlignmentOptions.Center, resultsText);
             resultRows[i] = row;
         }
+
+        // Fastest lap of this race, gold when it is a new record
+        if (raceBest > 0f)
+            NewText(panel, "BestLap", new Vector2(0f, -243f), new Vector2(600f, 36f), 26, TextAlignmentOptions.Center, resultsText).text =
+                newRecord ? "<color=#FFD34D>" + Loc.T("NEW LAP RECORD: ", "YENİ TUR REKORU: ") + FormatTime(raceBest) + "</color>"
+                          : "<color=#9FB8D8>" + Loc.T("Your best lap: ", "En iyi turun: ") + "</color>" + FormatTime(raceBest);
+    }
+
+    // "+100" with a coin above the results table
+    void BuildPrize()
+    {
+        if (prize <= 0) return;
+        Transform panel = resultsPanel.transform;
+        TMP_Text t = NewText(panel, "Prize", new Vector2(-34f, 352f), new Vector2(240f, 80f), 64, TextAlignmentOptions.Right, resultsText);
+        t.text = "<color=#FFD34D>+" + prize + "</color>";
+        GameObject go = new GameObject("Coin", typeof(RectTransform), typeof(Image));
+        RectTransform r = (RectTransform)go.transform;
+        r.SetParent(panel, false);
+        r.anchoredPosition = new Vector2(130f, 354f);
+        r.sizeDelta = new Vector2(74f, 74f);
+        Image img = go.GetComponent<Image>();
+        img.sprite = LoadPicture("Coin");
+        img.raycastTarget = false;
     }
 
     // Live order in the empty right part of the lap panel: 1-3 and 4-6, small cars.
@@ -423,7 +576,7 @@ public class RaceManager : MonoBehaviour
     // ---------------- FINISH banner ----------------
 
     // Pictures in Assets/Resources (imported as sprites, so their real proportions are kept)
-    static Sprite LoadPicture(string name)
+    public static Sprite LoadPicture(string name)
     {
         Sprite s = Resources.Load<Sprite>(name);
         if (s != null) return s;
@@ -431,26 +584,52 @@ public class RaceManager : MonoBehaviour
         return tex != null ? Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f)) : null;
     }
 
-    void ShowFinishBanner() { ShowBanner(Loc.TR ? "FinishTR" : "FinishEN", 560f, -1f); }
+    void ShowFinishBanner() { bannerFree = 0f; if (bannerNow != null) Destroy(bannerNow); ShowBanner(Loc.TR ? "FinishTR" : "FinishEN", 560f, -1f); }
 
     // Big animated picture in the middle of the screen (FINISH / BİTİŞ / PIT LAP).
     // hold < 0: stays until the results table opens.
-    void ShowBanner(string picture, float width, float hold)
+    // Banners wait for each other; "words" = a line of text under the picture.
+    private float bannerFree;
+    private GameObject bannerNow;
+
+    void ShowBanner(string picture, float width, float hold, string words = "")
+    {
+        float wait = Mathf.Max(0f, bannerFree - Time.time);
+        if (hold >= 0f) bannerFree = Time.time + wait + hold + 1.15f;
+        if (wait > 0f) StartCoroutine(LaterBanner(wait, picture, width, hold, words));
+        else MakeBanner(picture, width, hold, words);
+    }
+
+    System.Collections.IEnumerator LaterBanner(float wait, string picture, float width, float hold, string words)
+    {
+        yield return new WaitForSeconds(wait);
+        if (!playerDone) MakeBanner(picture, width, hold, words);
+    }
+
+    void MakeBanner(string picture, float width, float hold, string words)
     {
         Sprite sprite = LoadPicture(picture);
         if (sprite == null || centerText == null) { SetCenter(picture.StartsWith("Pit") ? "PIT LAP" : Loc.T("FINISH!", "BİTİŞ!"), 2f); return; }
 
-        GameObject go = new GameObject(picture + "Banner", typeof(RectTransform), typeof(Image));
+        // Holder = picture + words; they are separate because the shine of the picture cuts off everything outside it
+        GameObject go = new GameObject(picture + "Banner", typeof(RectTransform), typeof(CanvasGroup));
         RectTransform banner = (RectTransform)go.transform;
         banner.SetParent(centerText.transform.parent, false);
         banner.anchorMin = banner.anchorMax = new Vector2(0.5f, 0.5f);
         banner.anchoredPosition = new Vector2(0f, 120f);
         banner.sizeDelta = new Vector2(width, width * sprite.rect.height / sprite.rect.width);
-        Image img = go.GetComponent<Image>();
-        img.sprite = sprite;
-        img.raycastTarget = false;
-        LogoFX fx = go.AddComponent<LogoFX>();   // wave, light sweep and stars, like the menu title
+        go.GetComponent<CanvasGroup>().blocksRaycasts = false;
+
+        Image img = UiKit.Picture("Picture", banner, UiKit.Middle, Vector2.zero, banner.sizeDelta, sprite);
+        LogoFX fx = img.gameObject.AddComponent<LogoFX>();   // wave, light sweep and stars, like the menu title
         fx.sparkleSize = 34f;
+        if (words != "")
+        {
+            RectTransform plate = UiKit.Rect("Plate", banner, UiKit.Middle, new Vector2(0f, -banner.sizeDelta.y * 0.5f - 44f), new Vector2(words.Length < 12 ? 240f : 640f, 74f));
+            UiKit.Framed(plate, UiKit.Gold, 5f);
+            UiKit.Label("Words", plate, UiKit.Middle, new Vector2(0f, 1f), plate.sizeDelta - new Vector2(36f, 14f), 44, Color.white, lapText).text = words;
+        }
+        bannerNow = go;
         StartCoroutine(AnimateBanner(banner, hold));
     }
 
@@ -464,6 +643,7 @@ public class RaceManager : MonoBehaviour
             banner.localScale = Vector3.one * Mathf.Min(1f, u * 3f) * s;
             banner.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(u * Mathf.PI * 3f) * Mathf.Exp(-u * 3f) * 8f);
             yield return null;
+            if (banner == null) yield break;
         }
         banner.localRotation = Quaternion.identity;
 
@@ -475,18 +655,20 @@ public class RaceManager : MonoBehaviour
             p += Time.deltaTime;
             banner.localScale = Vector3.one * (1f + Mathf.Sin(p * 5f) * 0.03f);
             yield return null;
+            if (banner == null) yield break;
         }
 
         // Then it flies up and fades out
-        Image img = banner.GetComponent<Image>();
+        CanvasGroup look = banner.GetComponent<CanvasGroup>();
         Vector2 from = banner.anchoredPosition;
         for (float t = 0f; t < 0.4f; t += Time.deltaTime)
         {
             float u = t / 0.4f;
             banner.anchoredPosition = from + new Vector2(0f, u * u * 400f);
             banner.localScale = Vector3.one * (1f - u * 0.4f);
-            img.color = new Color(1f, 1f, 1f, 1f - u);
+            look.alpha = 1f - u;
             yield return null;
+            if (banner == null) yield break;
         }
         Destroy(banner.gameObject);
     }
@@ -498,6 +680,7 @@ public class RaceManager : MonoBehaviour
     // music/sound switches, green CONTINUE, orange RESTART, red MAIN MENU, X closes. ESC also closes it.
 
     private bool paused;
+    public bool IsPaused { get { return paused; } }
     private GameObject pauseRoot;
     private RectTransform pauseBoard;
     private CanvasGroup pauseGroup;
@@ -505,6 +688,7 @@ public class RaceManager : MonoBehaviour
 
     void SetPaused(bool on)
     {
+        if (RewindManager.Busy) return;   // the rewind controls the game speed right now
         paused = on;
         Time.timeScale = on ? 0f : 1f;
         AudioListener.pause = on;
@@ -523,6 +707,9 @@ public class RaceManager : MonoBehaviour
     }
 
     public void Continue() { SetPaused(false); }
+
+    // Pause button on phones
+    public void Pause() { if (!playerDone && !paused) SetPaused(true); }
 
     void LateUpdate()
     {
@@ -543,7 +730,7 @@ public class RaceManager : MonoBehaviour
         Transform canvas = centerText.transform.parent;
 
         if (FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>() == null)
-            new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem), typeof(UnityEngine.EventSystems.StandaloneInputModule));
+            GameInput.AddModule(new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem)));
 
         pauseRoot = new GameObject("PauseMenu", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
         RectTransform root = (RectTransform)pauseRoot.transform;

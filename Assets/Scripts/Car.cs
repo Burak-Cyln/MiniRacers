@@ -15,6 +15,7 @@ public abstract class Car : MonoBehaviour
     public float FinishTime { get; private set; }
     public bool InPit { get; private set; }
     public float Progress { get; private set; }
+    protected int Segment { get { return segment; } }   // the waypoint behind the car
     public int CurrentLap { get { return Mathf.Max(1, LapsCompleted + 1); } }
 
     // ---- Powers ----
@@ -71,6 +72,7 @@ public abstract class Car : MonoBehaviour
 
     protected virtual void Update()
     {
+        if (Time.timeScale == 0f) return;   // paused or rewinding: no input
         UpdateProgress();
         if (InPit) return; // the autopilot drives
 
@@ -168,6 +170,71 @@ public abstract class Car : MonoBehaviour
         else if (m > 1f) c = new Color(1f, 0.95f, 0.6f);
         if (IsGhost) c.a = 0.35f;
         body.color = c;
+    }
+
+    // ---------------- Rewind (see Rewind.cs) ----------------
+
+    public virtual void Save(ref CarState s)
+    {
+        s.position = rb.position;
+        s.rotation = rb.rotation;
+        s.velocity = rb.linearVelocity;
+        s.speed = speed;
+        s.lastSpeed = lastSpeed;
+        s.lastForward = lastForward;
+        s.lastRight = lastRight;
+        s.laps = LapsCompleted;
+        s.checkpoint = checkpointPassed;
+        s.segment = segment;
+        s.progress = Progress;
+        s.joker = JokerDone;
+        s.inPit = InPit;
+        s.pitIndex = pitIndex;
+        s.finished = Finished;
+        s.finishTime = FinishTime;
+        s.power = HeldPower;
+        s.ghostLeft = Mathf.Max(0f, ghostUntil - Time.time);
+        s.spinLeft = Mathf.Max(0f, spinUntil - Time.time);
+        s.spinDuration = spinDuration;
+        s.spinDirection = spinDirection;
+        s.effect = effect != null ? effect.Multiplier : 1f;
+        s.effectLeft = effect != null ? effect.Left : 0f;
+    }
+
+    // While the film runs backwards: only what can be seen on the car and the screen
+    public void Preview(ref CarState s)
+    {
+        LapsCompleted = s.laps;
+        JokerDone = s.joker;
+        Finished = s.finished;
+        Progress = s.progress;
+        HeldPower = s.power;
+        ghostUntil = Time.time + s.ghostLeft;
+        spinUntil = Time.time + s.spinLeft;
+        if (effect != null) effect.Apply(s.effectLeft > 0f ? s.effect : 1f, s.effectLeft);
+        UpdateLook();
+    }
+
+    public virtual void Load(ref CarState s)
+    {
+        Preview(ref s);
+        transform.SetPositionAndRotation(s.position, s.rotation);
+        rb.position = s.position;
+        rb.rotation = s.rotation;
+        rb.linearVelocity = s.velocity;
+        rb.angularVelocity = Vector3.zero;
+        speed = s.speed;
+        lastSpeed = s.lastSpeed;
+        lastForward = s.lastForward;
+        lastRight = s.lastRight;
+        checkpointPassed = s.checkpoint;
+        segment = s.segment;
+        InPit = s.inPit;
+        pitIndex = s.pitIndex;
+        FinishTime = s.finishTime;
+        spinDuration = s.spinDuration;
+        spinDirection = s.spinDirection;
+        if (RaceManager.Instance != null) RaceManager.Instance.RefreshPitBlock(this);
     }
 
     // ---------------- Laps ----------------

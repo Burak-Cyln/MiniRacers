@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -96,9 +95,19 @@ public class PowerManager : MonoBehaviour
         }
     }
 
+    private readonly HashSet<Car> ghosts = new HashSet<Car>();
+
     void Update()
     {
         UpdateHud();
+
+        // Ghosts drive through others exactly as long as they look like ghosts
+        // (also right when a second ghost is used early, or after a rewind)
+        foreach (Car car in AllCars())
+        {
+            if (car.IsGhost) { if (ghosts.Add(car)) SetGhostCollisions(car, true); }
+            else if (ghosts.Remove(car)) SetGhostCollisions(car, false);
+        }
     }
 
     // ---------------- Giving powers ----------------
@@ -136,6 +145,11 @@ public class PowerManager : MonoBehaviour
 
     public void Use(Car car, PowerType power)
     {
+        if (car is PlayerCar)
+        {
+            Missions.Add("power");
+            if (power == PowerType.Lightning) Missions.Add("boost");
+        }
         Vector3 behind = car.transform.position - car.transform.forward * (car.stats.carSize + 1.5f);
 
         switch (power)
@@ -175,18 +189,10 @@ public class PowerManager : MonoBehaviour
                 break;
 
             case PowerType.Ghost:
-                StartCoroutine(GhostRoutine(car));
+                car.MakeGhost(ghostTime);   // Update switches the collisions
                 Play(ghostSound, car);
                 break;
         }
-    }
-
-    IEnumerator GhostRoutine(Car car)
-    {
-        car.MakeGhost(ghostTime);
-        SetGhostCollisions(car, true);
-        yield return new WaitForSeconds(ghostTime);
-        if (!car.Finished) SetGhostCollisions(car, false);   // finished cars stay ghosts
     }
 
     // A ghost passes through other cars and cones
@@ -238,7 +244,7 @@ public class PowerManager : MonoBehaviour
         itemIcon.enabled = icon != null;
         itemIcon.sprite = icon;
         if (itemText != null)
-            itemText.text = held == PowerType.None ? "" : (icon == null ? held.ToString().ToUpper() + "\n" : "") + Loc.T("<size=60%>SPACE</size>", "<size=60%>BOŞLUK</size>");
+            itemText.text = held == PowerType.None || MobileControls.Active ? "" : (icon == null ? held.ToString().ToUpper() + "\n" : "") + Loc.T("<size=60%>SPACE</size>", "<size=60%>BOŞLUK</size>");
     }
 
     public Sprite IconFor(PowerType p)

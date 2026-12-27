@@ -5,10 +5,24 @@ using UnityEngine;
 // Only in the built game; the editor is not affected.
 public static class DisplayFix
 {
+    // Phones: always sideways (both ways round) and 60 FPS
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void SetupPhone()
+    {
+        // UnityEngine.Device = the same, but it also works in the editor's Simulator
+        if (!UnityEngine.Device.Application.isMobilePlatform) return;
+        UnityEngine.Device.Screen.autorotateToLandscapeLeft = true;
+        UnityEngine.Device.Screen.autorotateToLandscapeRight = true;
+        UnityEngine.Device.Screen.autorotateToPortrait = false;
+        UnityEngine.Device.Screen.autorotateToPortraitUpsideDown = false;
+        UnityEngine.Device.Screen.orientation = ScreenOrientation.AutoRotation;
+        Application.targetFrameRate = 60;
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void MoveToLandscape()
     {
-        if (Application.isEditor) return;
+        if (Application.isEditor || Application.isMobilePlatform) return;
 
         DisplayInfo current = Screen.mainWindowDisplayInfo;
         if (current.width >= current.height) return;   // already on a horizontal screen

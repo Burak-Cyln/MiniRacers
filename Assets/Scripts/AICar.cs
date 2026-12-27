@@ -26,6 +26,10 @@ public class AICar : Car
     private float nextRepath;
     private float powerUseAt = -1f;
 
+    // Going round in circles (see CheckCircling)
+    private float circleAngle, lastYaw, bestProgress = float.MinValue, circleSlowUntil;
+    private int circles;
+
     protected override void Awake()
     {
         base.Awake();
@@ -68,6 +72,12 @@ public class AICar : Car
     protected override void ReadInput()
     {
         agent.nextPosition = transform.position;
+        // Thrown across the grass onto another piece of road: the agent stays behind at the old edge,
+        // and the car would circle around it. Bring it along.
+        Vector3 behind = agent.nextPosition - transform.position;
+        behind.y = 0f;
+        if (behind.magnitude > 2.5f && RoadArea.Instance != null && RoadArea.Instance.IsOnRoad(transform.position)
+            && agent.Warp(transform.position)) SetTarget();
 
         if (goingToPit && Time.time > nextRepath)
         {
@@ -81,7 +91,7 @@ public class AICar : Car
             Vector3 entry = RaceManager.Instance.pitEntryTarget.position;
             if (transform.position.x < entry.x - 3f) { goingToPit = false; SetTarget(); }
         }
-        else if (!agent.pathPending && agent.remainingDistance < reachDistance)
+        else if ((!agent.pathPending && agent.remainingDistance < reachDistance) || PassedTarget())
         {
             index = (index + 1) % waypoints.Length;
             if (index == 0)
@@ -104,9 +114,60 @@ public class AICar : Car
         float minGas = Mathf.Lerp(0.4f, 0.55f, Mathf.InverseLerp(0.85f, 1f, cornerSkill));
         gas = Mathf.Lerp(1f, minGas, Mathf.InverseLerp(10f, 70f, bend));
 
+        SlowForTightTurn();
         CheckOvertake();
         DecidePower(far);
         CheckStuck();
+        CheckCircling();
+    }
+
+    // Drove past the waypoint without touching it (pushed aside, overtaking): it still counts.
+    // Turning back for it would make the car circle around it.
+    bool PassedTarget()
+    {
+        int n = waypoints.Length;
+        Vector3 to = transform.position - waypoints[index].position;
+        to.y = 0f;
+        if (to.magnitude > 14f) return false;   // another part of the track
+        Vector3 dir = waypoints[(index + 1) % n].position - waypoints[(index - 1 + n) % n].position;
+        dir.y = 0f;
+        return Vector3.Dot(to, dir.normalized) > 0.5f;
+    }
+
+    // A point beside or behind the car can only be reached if the turning circle is small enough
+    void SlowForTightTurn()
+    {
+        Vector3 to = SafePointAhead(lookAhead) - transform.position;
+        to.y = 0f;
+        float angle = Vector3.Angle(transform.forward, to);
+        if (angle < 75f) return;
+        float radius = to.magnitude * 0.5f / Mathf.Sin(Mathf.Min(angle, 90f) * Mathf.Deg2Rad);
+        float limit = stats.turnSpeed * Mathf.Deg2Rad * radius * 0.85f;
+        gas = Mathf.Min(gas, Mathf.Max(0.2f, limit / stats.maxSpeed));
+    }
+
+    // Safety net: more than one full turn without getting further on the track
+    void CheckCircling()
+    {
+        float yaw = transform.eulerAngles.y;
+        circleAngle += Mathf.DeltaAngle(lastYaw, yaw);
+        lastYaw = yaw;
+        if (Progress > bestProgress + 0.5f || Progress < bestProgress - 3f)
+        {
+            bestProgress = Progress;
+            circleAngle = 0f;
+            circles = 0;
+        }
+        if (Time.time < circleSlowUntil) gas = Mathf.Min(gas, 0.25f);
+        if (Mathf.Abs(circleAngle) < 400f) return;
+
+        circleAngle = 0f;
+        circles++;
+        goingToPit = false;
+        index = (Segment + 1) % waypoints.Length;   // the next point of the road from here
+        if (circles >= 2) { circles = 0; Recover(); return; }
+        circleSlowUntil = Time.time + 1.5f;
+        SetTarget();
     }
 
     // Use the held power after a short random delay; the speed boost only on a straight
@@ -127,6 +188,33 @@ public class AICar : Car
     {
         return CanTakeJoker && RaceManager.Instance != null && RaceManager.Instance.pitEntryTarget != null
             && CurrentLap >= jokerLap;
+    }
+
+    public override void Save(ref CarState s)
+    {
+        base.Save(ref s);
+        s.aiTarget = index;
+        s.aiToPit = goingToPit;
+        s.aiOffset = lineOffset;
+    }
+
+    public override void Load(ref CarState s)
+    {
+        base.Load(ref s);
+        index = s.aiTarget;
+        goingToPit = s.aiToPit;
+        lineOffset = s.aiOffset;
+        overtakeOffset = 0f;
+        overtakeUntil = reverseUntil = 0f;
+        stuckTime = 0f;
+        failedTries = 0;
+        powerUseAt = -1f;
+        circleAngle = circleSlowUntil = 0f;
+        circles = 0;
+        lastYaw = transform.eulerAngles.y;
+        bestProgress = Progress;
+        agent.Warp(s.position);
+        SetTarget();
     }
 
     protected override void OnPitExit()

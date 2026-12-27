@@ -57,9 +57,6 @@ public class IntroScreen : MonoBehaviour
         flameScale = new Vector3[flames.Length];
         for (int i = 0; i < flames.Length; i++) flameScale[i] = flames[i].localScale;
 
-        // Dark outline so the text reads on any background (runtime material instance)
-        pressText.outlineWidth = 0.25f;
-        pressText.outlineColor = new Color32(20, 25, 60, 255);
         SetAlpha(pressText, 0f);
         SetAlpha(fade, 1f);
         if (logo != null) logo.anchoredPosition = logoHome + new Vector2(0f, 700f);
@@ -68,6 +65,15 @@ public class IntroScreen : MonoBehaviour
     void Start()
     {
         start = Time.time;
+
+        // Dark outline so the text reads on any background. In Start, not Awake:
+        // the text sets itself up in its own Awake, which may run after ours
+        if (pressAnyKey && pressText != null && pressText.isActiveAndEnabled)
+        {
+            pressText.outlineWidth = 0.25f;
+            pressText.outlineColor = new Color32(20, 25, 60, 255);
+        }
+
         // The SoundBank music (MusicPlayer) plays through the whole game, so no second track here
         if (music != null && (SoundBank.Get == null || SoundBank.Get.music == null))
         {
@@ -140,7 +146,7 @@ public class IntroScreen : MonoBehaviour
         if (ready && !leaving)
             SetAlpha(pressText, 0.55f + 0.45f * Mathf.Sin((t - logoDelay - logoDropTime) * 4f));
 
-        if (ready && !leaving && Input.anyKeyDown) StartCoroutine(Leave());
+        if (ready && !leaving && GameInput.AnyDown) StartCoroutine(Leave());
     }
 
     // Used by the main menu: fade to black and open a scene

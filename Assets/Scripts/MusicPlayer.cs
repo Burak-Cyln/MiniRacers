@@ -6,6 +6,9 @@ public class MusicPlayer : MonoBehaviour
     private static MusicPlayer instance;
     private AudioSource source;
 
+    // Below 1: quieter for a moment (rewind)
+    public static float Duck = 1f;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
     {
@@ -26,5 +29,6 @@ public class MusicPlayer : MonoBehaviour
     void Update()
     {
         source.mute = !GameAudio.MusicOn;
+        source.volume = SoundBank.Get.musicVolume * Duck;
     }
 }

@@ -17,8 +17,14 @@ public class SoundBank : ScriptableObject
     public AudioClip ghost;
     public AudioClip crash;
     public AudioClip finish;
+    [Tooltip("Engine loop. Empty = Resources/EngineLoop")]
+    public AudioClip engine;
+    [Tooltip("Rewind power. Empty = Resources/Rewind")]
+    public AudioClip rewind;
 
     [Range(0f, 1f)] public float musicVolume = 0.45f;
+    [Tooltip("Engine at top speed. 0.35 keeps it clearly under the music")]
+    [Range(0f, 1f)] public float engineVolume = 0.35f;
 
     private static SoundBank instance;
     private static bool loaded;

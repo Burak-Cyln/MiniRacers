@@ -14,6 +14,31 @@ public class PowerBox : MonoBehaviour
     private SpriteRenderer sr;
     private PowerType content;  // None = "?" box (random power)
 
+    // What the rewind keeps of a box
+    public struct State
+    {
+        public Vector3 position;
+        public PowerType content;
+        public float hiddenLeft;
+        public bool waiting;
+    }
+
+    public void Save(ref State s)
+    {
+        s.position = transform.position;
+        s.content = content;
+        s.hiddenLeft = Mathf.Max(0f, hiddenUntil - Time.time);
+        s.waiting = waitingToMove;
+    }
+
+    public void Load(ref State s)
+    {
+        transform.position = s.position;
+        hiddenUntil = Time.time + s.hiddenLeft;
+        waitingToMove = s.waiting;
+        if (content != s.content) { content = s.content; ShowContent(); }
+    }
+
     static readonly List<PowerBox> all = new List<PowerBox>();
 
     void Awake()
@@ -42,6 +67,13 @@ public class PowerBox : MonoBehaviour
         if (pm == null) return;
 
         content = pm.RandomBoxContent();
+        ShowContent();
+    }
+
+    void ShowContent()
+    {
+        PowerManager pm = PowerManager.Instance;
+        if (pm == null) return;
         Sprite s = pm.BoxSpriteFor(content);
         if (sr != null && s != null) sr.sprite = s;
         ApplySize();
@@ -84,7 +116,7 @@ public class PowerBox : MonoBehaviour
     {
         bool active = Time.time >= hiddenUntil;
 
-        if (active && waitingToMove)
+        if (active && waitingToMove && !RewindManager.Playing)
         {
             waitingToMove = false;
             Relocate();
@@ -111,6 +143,7 @@ public class PowerBox : MonoBehaviour
 
         // "?" box: random power (by race position); other boxes: the power on the picture
         car.HeldPower = content == PowerType.None ? PowerManager.Instance.RandomPower(car) : content;
+        if (car is PlayerCar) Missions.Add("box");
         PowerManager.Instance.Play(PowerManager.Instance.pickupSound, car);
         EffectBurst.Spawn(PowerManager.Instance.sparkleSprite, transform.position, PowerManager.Instance.boxSize * 1.6f, 0.5f);
 

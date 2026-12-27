@@ -32,10 +32,28 @@ public class MainMenu : MonoBehaviour
     private float panelAt;
     private AudioSource source;
     private bool leaving;
+    private ShopMenu shop;
+    private DailyWindow daily;
+    private MissionWindow missions;
+    private SettingsMenu settings;
+    private GameObject dailyDot, missionDot;
+    private TMP_Text dailyName, missionName;
+    private float nextLook;
+    private static bool offered;       // the daily reward opens by itself once
+    private Canvas canvas;
 
     void Awake()
     {
         Instance = this;
+        Tutorial.Active = false;
+        AddShop();
+        AddTutorialButton();
+        canvas = GetComponentInParent<Canvas>();
+        if (canvas == null) canvas = toggles.GetComponentInParent<Canvas>();
+        canvas = canvas.rootCanvas;
+        Transform language = canvas.transform.Find("LanguageSwitch");
+        if (language != null) language.gameObject.AddComponent<KeepOffNotch>();
+        if (MobileControls.IsPhone) PhoneHelp();
         ClickOnPress.ApplyToAll();
         source = gameObject.AddComponent<AudioSource>();
         source.playOnAwake = false;
@@ -49,9 +67,7 @@ public class MainMenu : MonoBehaviour
         for (int i = 0; i < buttons.Length; i++)
         {
             home[i] = buttons[i].anchoredPosition;
-            buttons[i].anchoredPosition = home[i] + new Vector2(1200f, 0f);
-            TMP_Text label = buttons[i].GetComponentInChildren<TMP_Text>();
-            if (label != null) { label.outlineWidth = 0.2f; label.outlineColor = new Color32(15, 30, 80, 255); }
+            buttons[i].anchoredPosition = home[i] + new Vector2(4000f, 0f);   // far outside every screen
         }
         togglesHome = toggles.anchoredPosition;
         toggles.anchoredPosition = togglesHome + new Vector2(0f, 300f);
@@ -61,22 +77,117 @@ public class MainMenu : MonoBehaviour
         Refresh();
     }
 
+    void Start()
+    {
+        // In Start, not Awake: the texts set themselves up in their own Awake, which may run after ours
+        foreach (RectTransform b in buttons)
+        {
+            TMP_Text label = b.GetComponentInChildren<TMP_Text>();
+            if (label == null || !label.isActiveAndEnabled) continue;
+            label.outlineWidth = 0.2f;
+            label.outlineColor = new Color32(15, 30, 80, 255);
+        }
+
+        if (Tutorial.RaceNext) { Tutorial.RaceNext = false; StartCoroutine(OfferRace()); }
+        else if (Tutorial.Done && !offered && DailyReward.CanTake) StartCoroutine(OfferReward());
+    }
+
+    // Left, under the coins and together just as wide: daily reward and missions.
+    // Right, beside the sound buttons and just as big: settings.
+    void AddIcons(TMP_Text style)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            RectTransform r = UiKit.Rect(i == 0 ? "DailyButton" : "MissionButton", howToPanel.transform.parent, new Vector2(0f, 1f), new Vector2(30f + 61f + i * 138f, -116f - 61f), Vector2.one * 122f);
+            r.SetSiblingIndex(howToPanel.transform.GetSiblingIndex());
+            Image img = r.gameObject.AddComponent<Image>();
+            img.sprite = RaceManager.LoadPicture(i == 0 ? "IconGift" : "IconTasks");
+            r.gameObject.AddComponent<KeepOffNotch>();
+            if (i == 0) UiKit.MakeButton(r, daily.Open); else UiKit.MakeButton(r, missions.Open);
+            RectTransform plate = UiKit.Rect("Plate", r, new Vector2(0.5f, 0f), new Vector2(0f, -18f), new Vector2(124f, 38f));
+            UiKit.Box(plate, "ShopTile", UiKit.Navy);
+            TMP_Text name = UiKit.Label("Name", plate, UiKit.Middle, new Vector2(0f, 1f), new Vector2(112f, 32f), 25, Color.white, style);
+            Image dot = UiKit.Picture("Dot", r, Vector2.one, new Vector2(-14f, -14f), Vector2.one * 46f, RaceManager.LoadPicture("Badge"));
+            UiKit.Label("Text", dot.transform, UiKit.Middle, Vector2.zero, Vector2.one * 40f, 32, Color.white, style).text = "!";
+            if (i == 0) { dailyName = name; dailyDot = dot.gameObject; } else { missionName = name; missionDot = dot.gameObject; }
+        }
+
+        RectTransform gear = UiKit.Rect("SettingsButton", toggles, new Vector2(0f, 0.5f), new Vector2(-54f, 0f), Vector2.one * 115f);
+        gear.gameObject.AddComponent<Image>().sprite = RaceManager.LoadPicture("IconGear");
+        UiKit.MakeButton(gear, settings.Open);
+    }
+
+    // Red dots: something is waiting
+    void LookForPresents()
+    {
+        if (Time.unscaledTime < nextLook) return;
+        nextLook = Time.unscaledTime + 0.4f;
+        dailyDot.SetActive(DailyReward.CanTake);
+        missionDot.SetActive(Missions.SomethingToTake);
+        dailyName.text = Loc.T("REWARD", "ÖDÜL");
+        missionName.text = Loc.T("MISSIONS", "GÖREVLER");
+    }
+
+    bool WindowOpen
+    {
+        get
+        {
+            return shop.gameObject.activeSelf || daily.gameObject.activeSelf || missions.gameObject.activeSelf || settings.gameObject.activeSelf
+                || howToPanel.activeSelf || (difficulty != null && difficulty.gameObject.activeSelf);
+        }
+    }
+
+    // Once after starting the game: today's reward
+    System.Collections.IEnumerator OfferReward()
+    {
+        yield return new WaitForSecondsRealtime(1.6f);
+        if (leaving || WindowOpen || !DailyReward.CanTake) yield break;
+        offered = true;
+        daily.Open();
+    }
+
+    // TUTORIAL button on the right of the How to Play board
+    void AddTutorialButton()
+    {
+        RectTransform b = Instantiate(buttons[0], howToBoard);
+        b.name = "TutorialButton";
+        Button click = b.GetComponent<Button>();
+        click.onClick = new Button.ButtonClickedEvent();
+        click.onClick.AddListener(StartTutorial);
+        LocText words = b.GetComponentInChildren<LocText>();
+        if (words != null) Words(words, "TUTORIAL", "ÖĞRETİCİ");
+        b.anchorMin = b.anchorMax = new Vector2(1f, 0.5f);
+        Style(b, "ShopGreen", new Vector2(142f, 0f), new Vector2(290f, 92f), 42f);
+    }
+
+    // After the tutorial: straight to the difficulty window
+    System.Collections.IEnumerator OfferRace()
+    {
+        yield return new WaitForSecondsRealtime(1.3f);
+        if (!leaving && difficulty != null && !difficulty.gameObject.activeSelf) difficulty.Open();
+    }
+
     void Update()
     {
+        LookForPresents();
+        shop.CountCoins();
+
         // Buttons come in right after the screen fades in
         if (shownAt < 0f && Time.timeSinceLevelLoad > buttonsDelay) shownAt = Time.time;
 
         if (shownAt >= 0f)
         {
+            // Just outside the right edge, on any screen width
+            float outside = ((RectTransform)canvas.transform).rect.width * 0.5f + 300f;
             for (int i = 0; i < buttons.Length; i++)
             {
                 float t = (Time.time - shownAt - i * 0.12f) / 0.5f;
                 float k = BackOut(Mathf.Clamp01(t));
                 float bob = t > 1f ? Mathf.Sin(Time.time * 1.6f + i * 0.9f) * 4f : 0f;
-                buttons[i].anchoredPosition = home[i] + new Vector2(1200f * (1f - k), bob);
+                buttons[i].anchoredPosition = home[i] + new Vector2(outside * (1f - k), bob);
             }
             float tt = Mathf.Clamp01((Time.time - shownAt - 0.3f) / 0.5f);
-            toggles.anchoredPosition = togglesHome + new Vector2(0f, 300f * (1f - BackOut(tt)));
+            toggles.anchoredPosition = togglesHome + KeepOffNotch.Offset(toggles, canvas) + new Vector2(0f, 300f * (1f - BackOut(tt)));
         }
 
         // How to Play board pops in
@@ -84,8 +195,113 @@ public class MainMenu : MonoBehaviour
         {
             float p = Mathf.Clamp01((Time.unscaledTime - panelAt) / 0.3f);
             howToBoard.localScale = Vector3.one * Mathf.LerpUnclamped(0.7f, 1f, BackOut(p));
-            if (Input.GetKeyDown(KeyCode.Escape)) CloseHowTo();
+            if (GameInput.BackDown) CloseHowTo();
         }
+    }
+
+    // How to Play talks about touch buttons instead of keys on a phone
+    void PhoneHelp()
+    {
+        const string g = "<color=#FFD34D>", e = "</color>";
+        foreach (LocText t in howToPanel.GetComponentsInChildren<LocText>(true))
+        {
+            switch (t.transform.parent.name + "/" + t.name)
+            {
+                case "Key0/Text": Words(t, g + "GAS" + e + " = AUTOMATIC", g + "GAZ" + e + " = OTOMATİK"); break;
+                case "Key1/Text": Words(t, g + "RED PEDAL" + e + " = BRAKE / REVERSE", g + "KIRMIZI PEDAL" + e + " = FREN / GERİ"); break;
+                case "Key2/Text": Words(t, g + "← →" + e + " = STEER", g + "← →" + e + " = DİREKSİYON"); break;
+                case "Key3/Text": Words(t, g + "CIRCLE" + e + " = POWER", g + "DAİRE" + e + " = GÜÇ"); break;
+                case "Key4/Text": Words(t, g + "TOP RIGHT" + e + " = PAUSE", g + "SAĞ ÜST" + e + " = DURAKLAT"); break;
+                case "Page3_Powers/Intro":
+                    Words(t, "Drive through the " + g + "?" + e + " boxes to get a random power.\nTap the " + g + "power circle" + e + " above the brake to use it.",
+                             "Rastgele bir güç almak için " + g + "?" + e + " kutularından geç.\nKullanmak için frenin üstündeki " + g + "güç dairesine" + e + " dokun.");
+                    break;
+                case "Page2_Screen/Note6":
+                    Words(t, g + "<size=115%>POWER</size>" + e + "\nAbove the brake. Tap it to use your power.",
+                             g + "<size=115%>GÜÇ</size>" + e + "\nFrenin üstünde. Kullanmak için dokun.");
+                    break;
+            }
+        }
+    }
+
+    static void Words(LocText t, string en, string tr) { t.en = en; t.tr = tr; t.Apply(); }
+
+    // SHOP button (a copy of PLAY, second in the list) and the shop window
+    void AddShop()
+    {
+        if (buttons == null || buttons.Length == 0) return;
+        RectTransform play = buttons[0];
+        RectTransform b = Instantiate(play, play.parent);
+        b.name = "SHOPButton";
+        Button click = b.GetComponent<Button>();
+        click.onClick = new Button.ButtonClickedEvent();   // drop the copied PLAY action
+        click.onClick.AddListener(() => { if (shop != null) shop.Open(); });
+
+        TMP_Text label = b.GetComponentInChildren<TMP_Text>();
+        LocText words = label.GetComponent<LocText>();
+        if (words == null) words = label.gameObject.AddComponent<LocText>();
+        words.en = "SHOP";
+        words.tr = "MAĞAZA";
+        words.Apply();
+
+        System.Collections.Generic.List<RectTransform> list = new System.Collections.Generic.List<RectTransform>(buttons);
+        list.Insert(1, b);
+        buttons = list.ToArray();
+        Arrange();
+
+        Image board = howToBoard != null ? howToBoard.GetComponent<Image>() : null;
+        Transform fade = intro != null && intro.fade != null ? intro.fade.transform : null;
+        shop = ShopMenu.Create(howToPanel.transform.parent, fade, board != null ? board.sprite : null, label);
+        daily = MenuWindow.Create<DailyWindow>(shop.transform, board != null ? board.sprite : null, label);
+        missions = MenuWindow.Create<MissionWindow>(shop.transform, board != null ? board.sprite : null, label);
+        settings = MenuWindow.Create<SettingsMenu>(shop.transform, board != null ? board.sprite : null, label);
+        AddIcons(label);
+    }
+
+    // Big green PLAY, under it SHOP and HOW TO PLAY side by side, exactly as wide as PLAY together.
+    // QUIT is small in the bottom left corner, level with the language switch (not on phones).
+    void Arrange()
+    {
+        const float width = 620f, playH = 170f, smallH = 122f, gap = 14f, top = 118f;
+        float half = (width - gap) * 0.5f;
+        float rowY = top - playH - gap - smallH * 0.5f;
+        foreach (RectTransform b in buttons)
+        {
+            if (b.name.StartsWith("PLAY")) Style(b, "MenuPlay", new Vector2(0f, top - playH * 0.5f), new Vector2(width, playH), 84f);
+            else if (b.name.StartsWith("SHOP")) Style(b, "MenuSmall", new Vector2(-(half + gap) * 0.5f, rowY), new Vector2(half, smallH), 48f);
+            else if (b.name.StartsWith("HOW")) Style(b, "MenuSmall", new Vector2((half + gap) * 0.5f, rowY), new Vector2(half, smallH), 48f);
+            else if (b.name.StartsWith("QUIT"))
+            {
+                if (MobileControls.IsPhone) { b.gameObject.SetActive(false); continue; }
+                b.anchorMin = b.anchorMax = Vector2.zero;
+                Style(b, null, new Vector2(30f + 110f, 30f + 38f), new Vector2(220f, 76f), 36f);
+            }
+        }
+
+        // The sound buttons end exactly above the right edge of the language switch
+        if (sfxIcon != null) toggles.anchoredPosition += new Vector2(7f, 0f);
+    }
+
+    static void Style(RectTransform b, string picture, Vector2 pos, Vector2 size, float letters)
+    {
+        b.anchoredPosition = pos;
+        b.sizeDelta = size;
+        Image img = b.GetComponent<Image>();
+        img.preserveAspect = false;
+        Sprite normal = RaceManager.LoadPicture(picture ?? "MenuQuit"), hover = RaceManager.LoadPicture((picture ?? "MenuQuit") + "Hover");
+        MenuButton lively = b.GetComponent<MenuButton>();
+        if (normal != null)
+        {
+            img.sprite = normal;
+            if (lively != null) { lively.normal = normal; lively.hover = hover; }
+        }
+        TMP_Text label = b.GetComponentInChildren<TMP_Text>(true);
+        if (label == null) return;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
+        label.enableAutoSizing = true;
+        label.fontSizeMin = 16f;
+        label.fontSizeMax = letters;
+        label.margin = new Vector4(size.y * 0.22f, 4f, size.y * 0.22f, 8f);
     }
 
     // Red slash over a switched-off sound icon (made in code, no picture needed)
@@ -124,7 +340,16 @@ public class MainMenu : MonoBehaviour
 
     public void Play()
     {
+        // The very first time: the tutorial
+        if (!Tutorial.Done) { StartTutorial(); return; }
         if (difficulty != null) { Click(); difficulty.Open(); return; }
+        StartGame();
+    }
+
+    public void StartTutorial()
+    {
+        Click();
+        Tutorial.Active = true;
         StartGame();
     }
 
@@ -223,6 +448,11 @@ public class MainMenu : MonoBehaviour
     }
 
     public void PlayClick() { Click(); }
+
+    public void PlaySound(AudioClip clip)
+    {
+        if (clip != null && GameAudio.SfxOn) source.PlayOneShot(clip);
+    }
 
     void Click()
     {

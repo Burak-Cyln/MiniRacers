@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Video;
@@ -25,11 +26,20 @@ public class CountdownVideo : MonoBehaviour
     private float startedAt;
     private bool paused, wasPlaying;
     private AudioSource sound;
+    private float waited;
+
+    // Phones: big numbers drawn by the game. The see-through video is too heavy there:
+    // it stuttered or stood still, and then the race never started.
+    static readonly float[] Beats = { 0.05f, 1.53f, 3.03f, 4.82f };   // the beeps in the sound
+    private bool numbers;
+    private float clock = -0.5f;      // half a second to settle after loading
+    private TMP_Text big;
 
     // ESC pause during the countdown: the video waits too
     public void SetPaused(bool on)
     {
         paused = on;
+        if (numbers) return;
         if (on) { wasPlaying = player.isPlaying; if (wasPlaying) player.Pause(); }
         else if (wasPlaying) { player.Play(); wasPlaying = false; }
     }
@@ -37,13 +47,16 @@ public class CountdownVideo : MonoBehaviour
     void Awake()
     {
         player = GetComponent<VideoPlayer>();
+        if (SoundBank.Get != null) countdownSound = SoundBank.Pick(countdownSound, SoundBank.Get.countdown);
+        numbers = UnityEngine.Device.Application.isMobilePlatform;
+        if (numbers) { player.playOnAwake = false; player.enabled = false; target.enabled = false; return; }
+
         texture = new RenderTexture(1280, 720, 0, RenderTextureFormat.ARGB32);
         texture.Create();
         ClearTexture();
 
         player.playOnAwake = false;
         player.isLooping = false;
-        if (SoundBank.Get != null) countdownSound = SoundBank.Pick(countdownSound, SoundBank.Get.countdown);
         player.SetDirectAudioMute(0, countdownSound != null || !GameAudio.SfxOn);
         player.renderMode = VideoRenderMode.RenderTexture;
         player.targetTexture = texture;
@@ -73,9 +86,68 @@ public class CountdownVideo : MonoBehaviour
     void Update()
     {
         if (paused) return;
+        if (numbers) { CountNumbers(); return; }
         SyncSound();
         if (!ReachedGo && player.isPlaying && player.time >= goTime) ReachedGo = true;
         if (!player.isPlaying && !ReachedGo && Time.time - startedAt > timeout) Failed = true;
+
+        // Whatever happens to the video, the race must start
+        waited += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+        if (!ReachedGo && !Failed && waited > goTime + timeout)
+        {
+            player.Stop();
+            target.enabled = false;
+            ReachedGo = true;
+        }
+    }
+
+    void CountNumbers()
+    {
+        if (big == null) MakeNumbers();
+        float before = clock;
+        clock += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+        if (before < 0f && clock >= 0f && countdownSound != null && GameAudio.SfxOn)
+        {
+            sound = gameObject.AddComponent<AudioSource>();
+            sound.PlayOneShot(countdownSound);
+        }
+        if (clock >= Beats[3]) ReachedGo = true;
+
+        int beat = -1;
+        for (int i = 0; i < Beats.Length; i++) if (clock >= Beats[i]) beat = i;
+        float age = beat >= 0 ? clock - Beats[beat] : 0f;
+        bool show = beat >= 0 && age < 1.1f;
+        if (big.gameObject.activeSelf != show) big.gameObject.SetActive(show);
+        if (!show) { if (beat == 3) enabled = false; return; }
+
+        string word = beat == 3 ? Loc.T("GO!", "BAŞLA!") : (3 - beat).ToString();
+        if (big.text != word) big.text = word;
+        // Slams in big, settles, then fades
+        float s = age < 0.18f ? Mathf.Lerp(2.2f, 0.92f, age / 0.18f) : Mathf.Lerp(0.92f, 1f, Mathf.Clamp01((age - 0.18f) / 0.12f));
+        big.rectTransform.localScale = Vector3.one * s;
+        big.alpha = Mathf.Clamp01(age / 0.08f) * Mathf.Clamp01((1.1f - age) / 0.35f);
+        big.colorGradient = beat == 3
+            ? new VertexGradient(new Color32(200, 255, 120, 255), new Color32(200, 255, 120, 255), new Color32(40, 180, 50, 255), new Color32(40, 180, 50, 255))
+            : new VertexGradient(new Color32(255, 240, 130, 255), new Color32(255, 240, 130, 255), new Color32(245, 120, 20, 255), new Color32(245, 120, 20, 255));
+    }
+
+    void MakeNumbers()
+    {
+        GameObject go = new GameObject("CountNumber", typeof(RectTransform));
+        RectTransform r = (RectTransform)go.transform;
+        r.SetParent(target.transform.parent, false);
+        r.SetSiblingIndex(target.transform.GetSiblingIndex());
+        r.sizeDelta = new Vector2(1400f, 460f);
+        TextMeshProUGUI t = go.AddComponent<TextMeshProUGUI>();
+        TMP_Text style = RaceManager.Instance != null ? RaceManager.Instance.lapText : null;
+        if (style != null) { t.font = style.font; t.fontSharedMaterial = style.fontSharedMaterial; }
+        t.fontSize = 330f;
+        t.alignment = TextAlignmentOptions.Center;
+        t.textWrappingMode = TextWrappingModes.NoWrap;
+        t.enableVertexGradient = true;
+        t.raycastTarget = false;
+        big = t;
+        go.SetActive(false);
     }
 
     // Beeps follow the picture exactly: start when the video really shows its first frame,

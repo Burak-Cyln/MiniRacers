@@ -132,6 +132,7 @@ public class CarEffects : MonoBehaviour
         if (c.relativeVelocity.magnitude < 4f || Time.time - lastSpark < 0.15f) return;
         lastSpark = Time.time;
         PowerManager pm = PowerManager.Instance;
+        if (car is PlayerCar && RaceManager.Instance != null) RaceManager.Instance.PlayerCrashed();
         // Crash sound only for the player's car (5 AI cars bumping would be noisy)
         if (pm != null && SoundBank.Get != null && SoundBank.Get.crash != null && GetComponent<PlayerCar>() != null)
             pm.Play(SoundBank.Get.crash, GetComponent<Car>());

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -6,6 +7,21 @@ public class ConeBarrier : MonoBehaviour
 {
     private float life;
     private float born;
+    private bool there = true;
+
+    static readonly List<ConeBarrier> all = new List<ConeBarrier>();
+    void OnEnable() { all.Add(this); }
+    void OnDisable() { all.Remove(this); }
+
+    // Rewind: cones dropped after that moment never existed, the others get their time back
+    public static void GoBack(float moment, float seconds)
+    {
+        for (int i = all.Count - 1; i >= 0; i--)
+        {
+            if (all[i].born > moment) Destroy(all[i].gameObject);
+            else all[i].born += seconds;
+        }
+    }
 
     public static ConeBarrier Spawn(Vector3 position, Quaternion rotation, Sprite image, float life)
     {
@@ -47,6 +63,14 @@ public class ConeBarrier : MonoBehaviour
 
     void Update()
     {
-        if (Time.time - born > life) Destroy(gameObject);
+        // Old cones are only hidden at first: a rewind may bring them back
+        float age = RewindManager.Clock - born;
+        if (age > life + RewindManager.Seconds + 1f) { Destroy(gameObject); return; }
+        bool now = age >= 0f && age <= life;
+        if (now == there) return;
+        there = now;
+        foreach (Renderer r in GetComponentsInChildren<Renderer>()) r.enabled = now;
+        foreach (Collider c in GetComponentsInChildren<Collider>()) c.enabled = now;
+        GetComponent<NavMeshObstacle>().enabled = now;
     }
 }
