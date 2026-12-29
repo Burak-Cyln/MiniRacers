@@ -157,7 +157,7 @@ public class MissionWindow : MenuWindow
             r.fill.sizeDelta = new Vector2(Mathf.Max(46f, BarW * n / list[i].target), 46f);
             r.reward.text = "+" + list[i].reward;
             r.buttonImage.sprite = RaceManager.LoadPicture(done && !taken ? "ShopGreen" : "ShopGray");
-            r.label.text = taken ? Loc.T("TAKEN", "ALINDI") : done ? Loc.T("TAKE", "AL") : Loc.T("NOT YET", "DEVAM");
+            r.label.text = taken ? Loc.T("TAKEN", "ALINDI") : done ? Loc.T("TAKE", "AL") : Loc.T("NOT YET", "SÜRÜYOR");
             r.frame.color = taken ? new Color(0.35f, 0.65f, 0.4f) : done ? (Color)UiKit.Gold : new Color(0.45f, 0.6f, 0.85f);
         }
     }

@@ -12,6 +12,7 @@ public class PitGate : MonoBehaviour
 
     public bool IsOpen { get; private set; }
 
+    private Vector3 forward = Vector3.left;   // which way the cars drive past the pit
     private float angle;
     private float closeAt;
 
@@ -39,7 +40,10 @@ public class PitGate : MonoBehaviour
         obstacle.carving = true;
         obstacle.carveOnlyStationary = false;
 
-        return pivot.AddComponent<PitGate>();
+        PitGate gate = pivot.AddComponent<PitGate>();
+        gate.forward = entry.GetComponent<RaceTrigger>().forward;
+        gate.openAngle = 90f * Mathf.Sign(gate.forward.x);   // swings towards the cars that are coming
+        return gate;
     }
 
     void Update()
@@ -61,8 +65,8 @@ public class PitGate : MonoBehaviour
                     continue;
                 }
 
-                // A car that still needs its joker is coming (from +X, the approach side)
-                if (car.WantsPitEntry && d.magnitude < approachDistance && d.x > -2f) needed = true;
+                // A car that still needs its joker is coming (it is not past the gate yet)
+                if (car.WantsPitEntry && d.magnitude < approachDistance && Vector3.Dot(d, forward) < 2f) needed = true;
             }
         }
 

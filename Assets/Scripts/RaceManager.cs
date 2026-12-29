@@ -33,6 +33,7 @@ public class RaceManager : MonoBehaviour
     public string menuScene = "MainMenu";
 
     public Vector3[] Waypoints { get; private set; }
+    public Vector3 Forward { get; private set; }      // which way the cars drive on the start straight (and into the pit)
     public Vector3[] PitPath { get; private set; }
     public float FinishS { get; private set; }
     public bool Started { get; private set; }
@@ -66,6 +67,7 @@ public class RaceManager : MonoBehaviour
         Vector3 a = Waypoints[n - 1];
         Vector3 ab = Waypoints[0] - a;
         Vector3 ap = finishLine.position - a;
+        Forward = finishLine.GetComponent<RaceTrigger>().forward;
         ab.y = 0f;
         ap.y = 0f;
         FinishS = (n - 1) + Mathf.Clamp01(Vector3.Dot(ap, ab) / ab.sqrMagnitude);
@@ -77,7 +79,12 @@ public class RaceManager : MonoBehaviour
         player = FindFirstObjectByType<PlayerCar>();
         countdown = countdownTime;
         if (resultsPanel != null) resultsPanel.SetActive(false);
-        if (resultsButtons != null) resultsButtons.SetActive(false);
+        if (resultsButtons != null)
+        {
+            resultsButtons.SetActive(false);
+            Transform again = resultsButtons.transform.Find("AgainButton");
+            if (again != null) UiKit.Paint(again, "MenuPlay");   // green, like PLAY in the menu
+        }
         CreatePitBlocker();
         BuildStandings();
 
@@ -90,6 +97,7 @@ public class RaceManager : MonoBehaviour
         }
 
         if (NightMode.On) NightMode.Apply(cars);
+        if (Tracks.Current.snow) SnowFall.Create();
         BuildLapBoard();
 
         // The clock's gold edge starts exactly as high as the lap panel's (the pictures have different borders)
@@ -185,7 +193,7 @@ public class RaceManager : MonoBehaviour
     void Update()
     {
         // ESC: pause / continue (only while racing)
-        if (!playerDone && GameInput.BackDown) SetPaused(!paused);   // also during 3-2-1
+        if (!playerDone && !LoadingScreen.Busy && GameInput.BackDown) SetPaused(!paused);   // also during 3-2-1
         if (paused) return;
 
         if (!Started && countdownVideo != null && !countdownVideo.Failed)
@@ -257,6 +265,7 @@ public class RaceManager : MonoBehaviour
         if (car == player)
         {
             playerDone = true;
+            Haptics.Medium();
             // Coins for the first three (none when disqualified)
             int place = GetStandings().IndexOf(car) + 1;
             prize = car.JokerDone && !Tutorial.Active ? Garage.PrizeFor(place) : 0;
@@ -496,21 +505,67 @@ public class RaceManager : MonoBehaviour
                           : "<color=#9FB8D8>" + Loc.T("Your best lap: ", "En iyi turun: ") + "</color>" + FormatTime(raceBest);
     }
 
-    // "+100" with a coin above the results table
+    // "+100" with a coin above the results table, and beside it a button: watch a video, win twice as much
+    private TMP_Text prizeText, doubleText;
+    private RectTransform doubleButton;
+    private bool doubled;
+
     void BuildPrize()
     {
         if (prize <= 0) return;
         Transform panel = resultsPanel.transform;
-        TMP_Text t = NewText(panel, "Prize", new Vector2(-34f, 352f), new Vector2(240f, 80f), 64, TextAlignmentOptions.Right, resultsText);
-        t.text = "<color=#FFD34D>+" + prize + "</color>";
+        RectTransform plate = UiKit.Rect("PrizePlate", panel, UiKit.Middle, new Vector2(-180f, 354f), new Vector2(328f, 98f));
+        UiKit.Framed(plate, UiKit.Gold, 6f);          // readable on snow as well
+        prizeText = NewText(panel, "Prize", new Vector2(-222f, 354f), new Vector2(200f, 80f), 60, TextAlignmentOptions.Right, resultsText);
+        prizeText.color = new Color32(255, 211, 77, 255);
+        prizeText.text = "+" + prize;
         GameObject go = new GameObject("Coin", typeof(RectTransform), typeof(Image));
         RectTransform r = (RectTransform)go.transform;
         r.SetParent(panel, false);
-        r.anchoredPosition = new Vector2(130f, 354f);
-        r.sizeDelta = new Vector2(74f, 74f);
+        r.anchoredPosition = new Vector2(-76f, 354f);
+        r.sizeDelta = new Vector2(70f, 70f);
         Image img = go.GetComponent<Image>();
         img.sprite = LoadPicture("Coin");
         img.raycastTarget = false;
+
+        doubleButton = UiKit.Rect("DoubleCoins", panel, UiKit.Middle, new Vector2(172f, 354f), new Vector2(352f, 106f));
+        doubleButton.gameObject.AddComponent<Image>().sprite = LoadPicture("ShopOrange");
+        UiKit.MakeButton(doubleButton, DoubleCoins);
+        UiKit.Picture("Play", doubleButton, new Vector2(0f, 0.5f), new Vector2(62f, 2f), Vector2.one * 48f, LoadPicture("IconPlay"));
+        doubleText = UiKit.Label("Label", doubleButton, UiKit.Middle, new Vector2(24f, 3f), new Vector2(240f, 70f), 40, Color.white, lapText);
+        doubleText.text = Loc.T("2X COINS", "2 KAT COIN");
+    }
+
+    void DoubleCoins()
+    {
+        if (doubled) return;
+        doubled = true;                       // no second video while the first one is playing
+        Ads.ShowRewarded(watched =>
+        {
+            if (this == null) return;         // the race was left in the meantime
+            if (!watched) { doubled = false; return; }
+            Garage.AddCoins(prize);
+            Haptics.Medium();
+            if (SoundBank.Get != null && PowerManager.Instance != null) PowerManager.Instance.Play(SoundBank.Get.pickup, player);
+            doubleButton.GetComponent<Image>().sprite = LoadPicture("ShopGray");
+            doubleButton.Find("Play").GetComponent<Image>().sprite = LoadPicture("ShopCheck");
+            doubleText.text = Loc.T("TAKEN", "ALINDI");
+            StartCoroutine(CountUp(prize, prize * 2));
+        });
+    }
+
+    // The number runs up and gets a little bigger for a moment
+    System.Collections.IEnumerator CountUp(int from, int to)
+    {
+        for (float t = 0f; t < 0.7f; t += Time.unscaledDeltaTime)
+        {
+            float k = t / 0.7f;
+            prizeText.text = "+" + Mathf.RoundToInt(Mathf.Lerp(from, to, k));
+            prizeText.rectTransform.localScale = Vector3.one * (1f + Mathf.Sin(k * Mathf.PI) * 0.22f);
+            yield return null;
+        }
+        prizeText.text = "+" + to;
+        prizeText.rectTransform.localScale = Vector3.one;
     }
 
     // Live order in the empty right part of the lap panel: 1-3 and 4-6, small cars.
@@ -854,19 +909,8 @@ public class RaceManager : MonoBehaviour
         return t;
     }
 
-    public void GoToMenu()
-    {
-        Time.timeScale = 1f;
-        AudioListener.pause = false;
-        SceneManager.LoadScene(menuScene);
-    }
-
-    public void PlayAgain()
-    {
-        Time.timeScale = 1f;
-        AudioListener.pause = false;
-        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
-    }
+    public void GoToMenu() { LoadingScreen.Open(menuScene, lapText); }
+    public void PlayAgain() { LoadingScreen.Open(SceneManager.GetActiveScene().name, lapText); }
 
     void SetCenter(string message, float seconds)
     {
@@ -889,10 +933,5 @@ public class RaceManager : MonoBehaviour
         }
     }
 
-    static string FormatTime(float t)
-    {
-        int minutes = (int)(t / 60f);
-        float seconds = t - minutes * 60f;
-        return minutes + ":" + seconds.ToString("00.0");
-    }
+    static string FormatTime(float t) { return Tracks.FormatTime(t); }
 }

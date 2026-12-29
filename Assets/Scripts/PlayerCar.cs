@@ -46,7 +46,7 @@ public class PlayerCar : Car
         float time = want == 0f ? touchSteerTime * 0.5f : touchSteerTime;
         wheel = Mathf.MoveTowards(wheel, want, Time.deltaTime / Mathf.Max(0.01f, time));
         turn = wheel * touchSteer;
-        if (MobileControls.TakePowerPress()) UsePower();
+        if (MobileControls.TakePowerPress() || GameInput.PowerDown) UsePower();
 
         if (!MobileControls.Brake) { gas = 1f; stoppedFor = 0f; }
         else if (Speed > 0.5f) { gas = 0f; stoppedFor = 0f; }

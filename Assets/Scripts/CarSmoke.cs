@@ -15,6 +15,7 @@ public class CarSmoke : MonoBehaviour
 
     private Transform emitter;
     private ParticleSystem puffs;
+    private bool rainbow;                // every puff has the next colour
     private TrailRenderer ribbon;        // neon and rainbow are bands, not puffs
     private static readonly System.Collections.Generic.Dictionary<string, Material> materials = new System.Collections.Generic.Dictionary<string, Material>();
 
@@ -101,8 +102,52 @@ public class CarSmoke : MonoBehaviour
             return;
         }
 
-        string picture = style == "Bubble" ? "PartBubble" : style == "Heart" ? "PartHeart" : style == "Gold" ? "PartSpark" : "PartStar";
-        r.sharedMaterial = ParticleMaterial(picture);
+        r.sharedMaterial = ParticleMaterial(PictureOf(style));
+
+        // Thick coloured smoke
+        if (style == "Pink" || style == "Blue" || style == "Toxic" || style == "Magic")
+        {
+            emission.rateOverDistance = 2.4f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.85f, 1.25f);
+            main.startSize = new ParticleSystem.MinMaxCurve(1.6f, 2.5f);
+            main.startSpeed = 0.8f;
+            main.startRotation = new ParticleSystem.MinMaxCurve(-0.6f, 0.6f);
+            main.startColor = ColorOf(style);
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.35f), new Keyframe(0.4f, 0.85f), new Keyframe(1f, 1.15f)));
+            g.SetKeys(white, new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.92f, 0.6f), new GradientAlphaKey(0f, 1f) });
+            color.color = g;
+            rainbow = style == "Magic";
+            if (style == "Toxic") Layer("PartBubble", new Color(0.72f, 1f, 0.35f), 0.55f, 0.6f, 1f);
+            if (style == "Magic") Layer("PartSpark", Color.white, 0.8f, 0.5f, 1.1f);
+            return;
+        }
+        if (style == "Snow" || style == "Music" || style == "Petal" || style == "Bolt")
+        {
+            bool bolt = style == "Bolt";
+            emission.rateOverDistance = bolt ? 1.1f : 0.95f;
+            main.startLifetime = bolt ? new ParticleSystem.MinMaxCurve(0.35f, 0.6f) : new ParticleSystem.MinMaxCurve(0.8f, 1.25f);
+            main.startSize = new ParticleSystem.MinMaxCurve(1.5f, 2.3f);
+            main.startSpeed = bolt ? 0.3f : 1.1f;
+            if (style == "Snow" || style == "Petal")     // these turn while they drift away
+            {
+                spin.enabled = true;
+                spin.z = new ParticleSystem.MinMaxCurve(-1.8f, 1.8f);
+                tilt = 3f;
+            }
+            if (style == "Music")
+            {
+                Gradient notes = new Gradient();         // one of these colours for each note
+                notes.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.45f, 0.72f), 0f), new GradientColorKey(new Color(1f, 0.86f, 0.32f), 0.33f), new GradientColorKey(new Color(0.42f, 0.86f, 1f), 0.66f), new GradientColorKey(new Color(0.76f, 0.6f, 1f), 1f) },
+                    new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
+                main.startColor = new ParticleSystem.MinMaxGradient(notes) { mode = ParticleSystemGradientMode.RandomColor };
+                Layer("PartNotes", new Color(0.55f, 0.95f, 0.65f), 0.4f, 1.5f, 2.2f, tilt);
+            }
+            main.startRotation = new ParticleSystem.MinMaxCurve(-tilt, tilt);
+            g.SetKeys(white, fade);
+            color.color = g;
+            return;
+        }
+
         emission.rateOverDistance = style == "Gold" ? 1.6f : 0.75f;
         main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.2f);
         main.startSize = style == "Gold" ? new ParticleSystem.MinMaxCurve(0.8f, 1.8f) : new ParticleSystem.MinMaxCurve(1.1f, 1.8f);
@@ -116,6 +161,73 @@ public class CarSmoke : MonoBehaviour
         main.startRotation = new ParticleSystem.MinMaxCurve(-tilt, tilt);
         g.SetKeys(white, fade);
         color.color = g;
+    }
+
+    // Second layer of puffs on top of the first one: bubbles in the toxic smoke, sparks in the magic one, double notes
+    void Layer(string picture, Color tint, float perMeter, float small, float big, float turn = 3f)
+    {
+        GameObject go = new GameObject("Layer");
+        go.transform.SetParent(emitter, false);
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.loop = true;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1f);
+        main.startSpeed = 1.6f;
+        main.startSize = new ParticleSystem.MinMaxCurve(small, big);
+        main.startRotation = new ParticleSystem.MinMaxCurve(-turn, turn);
+        main.startColor = tint;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = 80;
+        var emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.rateOverDistance = perMeter;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.5f;
+        var color = ps.colorOverLifetime;
+        color.enabled = true;
+        Gradient g = new Gradient();
+        g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.6f), new GradientAlphaKey(0f, 1f) });
+        color.color = g;
+        ParticleSystemRenderer r = go.GetComponent<ParticleSystemRenderer>();
+        r.sharedMaterial = ParticleMaterial(picture);
+        r.sortingOrder = 0;
+        ps.Play();
+    }
+
+    // Picture (Assets/Resources/Trails) and colour of one puff. The loading screen uses them too
+    public static string PictureOf(string style)
+    {
+        switch (style)
+        {
+            case "Bubble": return "PartBubble";
+            case "Heart": return "PartHeart";
+            case "Gold": return "PartSpark";
+            case "Star": return "PartStar";
+            case "Snow": return "PartSnow";
+            case "Music": return "PartNote";
+            case "Petal": return "PartPetal";
+            case "Bolt": return "PartBolt";
+            case "Fire": case "Neon": return "PartSoft";
+        }
+        return "PartPuff";   // every kind of smoke
+    }
+
+    public static Color ColorOf(string style)
+    {
+        switch (style)
+        {
+            case "Smoke": return new Color(0.88f, 0.9f, 0.95f);
+            case "Pink": return new Color(1f, 0.55f, 0.8f);
+            case "Blue": return new Color(0.45f, 0.76f, 1f);
+            case "Toxic": return new Color(0.58f, 0.9f, 0.2f);
+            case "Fire": return new Color(1f, 0.6f, 0.15f);
+            case "Neon": return new Color(1f, 0.35f, 0.9f);
+            case "Magic": case "Rainbow": return Color.HSVToRGB(Mathf.Repeat(Time.unscaledTime * 0.6f, 1f), 0.6f, 1f);
+        }
+        return Color.white;
     }
 
     // A flat band on the road behind the car
@@ -148,13 +260,19 @@ public class CarSmoke : MonoBehaviour
         }
         if (puffs == null) return;
         FollowCar();
-        if (on) puffs.Play();
+        if (on) puffs.Play();       // the second layer hangs under the first one and does the same
         else puffs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
     }
 
     void LateUpdate()
     {
-        if (emitter != null) FollowCar();
+        if (emitter == null) return;
+        FollowCar();
+        if (rainbow && puffs != null)
+        {
+            var main = puffs.main;
+            main.startColor = ColorOf("Magic");
+        }
     }
 
     void OnDestroy()

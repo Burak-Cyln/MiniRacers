@@ -35,9 +35,21 @@ public class LanguageButton : MonoBehaviour
         img.raycastTarget = false;
         go.GetComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.4f);
 
+        // Each word exactly in the middle of its half, so in the middle of the pill too
+        Half(en, 0f);
+        Half(tr, 0.5f);
+
         bar = transform.Find("Bar");
         if (bar != null) bar.gameObject.SetActive(false);   // the pill already separates the two
         pillX = Loc.TR ? 1f : 0f;
+    }
+
+    static void Half(TMP_Text t, float from)
+    {
+        if (t == null) return;
+        t.rectTransform.anchorMin = new Vector2(from, 0f);
+        t.rectTransform.anchorMax = new Vector2(from + 0.5f, 1f);
+        t.rectTransform.offsetMin = t.rectTransform.offsetMax = Vector2.zero;
     }
 
     void OnEnable() { Loc.Changed += Changed; Refresh(); }

@@ -7,7 +7,7 @@ public class MiniMap : MonoBehaviour
 {
     const float Gap = 12f;
 
-    // The picture MiniMap.png is 378 x 243 pixels; the panel is 243 pixels high too.
+    // The pictures (MiniMap.png, MiniMapSnow.png) are 378 x 243 pixels; the panel is 243 pixels high too.
     // The map part: 298 x 168 pixels from (40, 37), showing 146 x 82.3 m of the track around (0, 0.5)
     const float PicW = 378f, PicH = 243f;
     const float MapX = 40f, MapY = 37f, MapW = 298f, MapH = 168f;
@@ -20,7 +20,7 @@ public class MiniMap : MonoBehaviour
 
     public static void Create(RectTransform panel, Car player, Car[] cars)
     {
-        Sprite picture = RaceManager.LoadPicture("MiniMap");
+        Sprite picture = RaceManager.LoadPicture(Tracks.Current.map);
         if (panel == null || picture == null || cars == null) return;
 
         RectTransform r = NewRect("MiniMap", panel);

@@ -10,7 +10,7 @@ public class CountdownVideo : MonoBehaviour
     public RawImage target;
     [Tooltip("Second of the video where GO! appears")]
     public float goTime = 4.8f;
-    [Tooltip("If the video cannot play within this time, the text countdown is used")]
+    [Tooltip("If the video cannot play within this time, the game draws the numbers itself")]
     public float timeout = 4f;
 
     [Tooltip("3-2-1-GO sound (empty = SoundBank countdown). The video's own sound is muted when this is used")]
@@ -19,14 +19,15 @@ public class CountdownVideo : MonoBehaviour
     public float soundDelay = 0f;
 
     public bool ReachedGo { get; private set; }
-    public bool Failed { get; private set; }
+    public bool Failed { get { return false; } }   // there is always a countdown now
 
     private VideoPlayer player;
     private RenderTexture texture;
-    private float startedAt;
+    private bool broken;
     private bool paused, wasPlaying;
     private AudioSource sound;
-    private float waited;
+    private float waited, sinceGo, still;
+    private double lastTime;
 
     // Phones: big numbers drawn by the game. The see-through video is too heavy there:
     // it stuttered or stood still, and then the race never started.
@@ -64,41 +65,66 @@ public class CountdownVideo : MonoBehaviour
         target.texture = texture;
         target.enabled = false;
 
-        player.errorReceived += (source, message) => Failed = true;
+        player.errorReceived += (source, message) => broken = true;
         player.prepareCompleted += source =>
         {
-            target.enabled = true;
-            player.Play();
+            if (numbers) return;      // too late
+            if (LoadingScreen.Busy) StartCoroutine(PlayLater()); else { target.enabled = true; player.Play(); }
             if (countdownSound != null && GameAudio.SfxOn)
             {
                 // The sound is started and kept in step by the video's own clock (see Update)
                 sound = gameObject.AddComponent<AudioSource>();
                 sound.clip = countdownSound;
                 sound.playOnAwake = false;
+                sound.volume = GameAudio.SfxLevel;
             }
         };
         player.loopPointReached += source => target.enabled = false;
 
-        startedAt = Time.time;
         player.Prepare();
+    }
+
+    // The loading screen is still there: nobody would see the 3
+    System.Collections.IEnumerator PlayLater()
+    {
+        while (LoadingScreen.Busy) yield return null;
+        waited = 0f;
+        while (paused) yield return null;
+        if (numbers) yield break;
+        target.enabled = true;
+        player.Play();
     }
 
     void Update()
     {
-        if (paused) return;
+        if (paused || LoadingScreen.Busy) return;
         if (numbers) { CountNumbers(); return; }
         SyncSound();
         if (!ReachedGo && player.isPlaying && player.time >= goTime) ReachedGo = true;
-        if (!player.isPlaying && !ReachedGo && Time.time - startedAt > timeout) Failed = true;
 
-        // Whatever happens to the video, the race must start
-        waited += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
-        if (!ReachedGo && !Failed && waited > goTime + timeout)
+        // The video is not ready in time, or it stands still: draw the numbers instead, like on a phone
+        float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+        waited += dt;
+        still = target.enabled && player.time == lastTime ? still + dt : 0f;
+        lastTime = player.time;
+        if (!ReachedGo && (broken || still > 0.5f || (!target.enabled && waited > timeout) || waited > goTime + timeout)) { DrawNumbers(); return; }
+
+        // After GO! the picture has to go away, also when the video stops just before its end
+        if (ReachedGo && target.enabled)
         {
-            player.Stop();
-            target.enabled = false;
-            ReachedGo = true;
+            sinceGo += dt;
+            if (still > 0.3f || sinceGo > 2.5f) { player.Stop(); target.enabled = false; }
         }
+    }
+
+    void DrawNumbers()
+    {
+        numbers = true;
+        clock = -0.2f;
+        player.Stop();
+        player.enabled = false;
+        target.enabled = false;
+        if (sound != null) sound.Stop();
     }
 
     void CountNumbers()
@@ -109,7 +135,7 @@ public class CountdownVideo : MonoBehaviour
         if (before < 0f && clock >= 0f && countdownSound != null && GameAudio.SfxOn)
         {
             sound = gameObject.AddComponent<AudioSource>();
-            sound.PlayOneShot(countdownSound);
+            sound.PlayOneShot(countdownSound, GameAudio.SfxLevel);
         }
         if (clock >= Beats[3]) ReachedGo = true;
 

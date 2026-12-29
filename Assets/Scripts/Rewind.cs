@@ -169,7 +169,8 @@ public class RewindManager : MonoBehaviour
         cursor = now;
         Time.timeScale = 0f;
         MusicPlayer.Duck = 0.35f;
-        if (sound != null && sound.clip != null && GameAudio.SfxOn) sound.Play();
+        if (sound != null && sound.clip != null && GameAudio.SfxOn) { sound.volume = 0.42f * GameAudio.SfxLevel; sound.Play(); }
+        Haptics.Medium();
         foreach (Car c in cars) SetSmoke(c, false);
 
         // The film: slow start, fast middle, slow end

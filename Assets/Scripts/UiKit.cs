@@ -63,17 +63,49 @@ public static class UiKit
     }
 
     // The whole rectangle can be tapped (press and let go, see ClickOnPress)
+    // Also for buttons that are already in the scene: they get this action instead of their old one
     public static void MakeButton(RectTransform r, UnityEngine.Events.UnityAction action)
     {
         Image hit = r.GetComponent<Image>();
         if (hit == null) { hit = r.gameObject.AddComponent<Image>(); hit.color = Color.clear; }
         hit.raycastTarget = true;
-        Button b = r.gameObject.AddComponent<Button>();
+        Button b = r.GetComponent<Button>();
+        if (b == null) b = r.gameObject.AddComponent<Button>();
         b.transition = Selectable.Transition.None;
-        b.onClick.AddListener(action);
-        r.gameObject.AddComponent<ClickOnPress>();
+        b.onClick = new Button.ButtonClickedEvent();
+        if (action != null) b.onClick.AddListener(action);
+        if (r.GetComponent<ClickOnPress>() == null) r.gameObject.AddComponent<ClickOnPress>();
     }
 
+    // Changes the background of a button from the scene (<picture>Hover is for the mouse).
+    // The colour tells what it does: green = play, orange = shop, blue = help and menu, red = leave
+    public static void Paint(Transform button, string picture)
+    {
+        Sprite normal = RaceManager.LoadPicture(picture);
+        if (normal == null) return;
+        button.GetComponent<Image>().sprite = normal;
+        MenuButton lively = button.GetComponent<MenuButton>();
+        if (lively != null) { lively.normal = normal; lively.hover = RaceManager.LoadPicture(picture + "Hover"); }
+    }
+
+    // Round red X on the top right corner of a board, like on the difficulty window
+    public static void CloseButton(RectTransform board, UnityEngine.Events.UnityAction action)
+    {
+        RectTransform r = Rect("Close", board, new Vector2(0.945f, 0.832f), Vector2.zero, Vector2.one * 116f);
+        r.gameObject.AddComponent<Image>().sprite = RaceManager.LoadPicture("ButtonClose");
+        MakeButton(r, action);
+    }
+
+    // Small red tag, for example NEW
+    public static TMP_Text Tag(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, float letters, TMP_Text style)
+    {
+        RectTransform r = Rect("Tag", parent, anchor, pos, size);
+        r.localRotation = Quaternion.Euler(0f, 0f, 8f);
+        Box(r, "ShopTile", new Color32(232, 48, 72, 255));
+        return Label("Text", r, Middle, new Vector2(0f, 1f), new Vector2(size.x - 12f, letters * 1.65f), letters, Color.white, style);
+    }
+
+    // The box has to be 1.65 times as high as the letters, otherwise they become smaller (this font has very high lines)
     public static TMP_Text Label(string name, Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, float letters, Color color, TMP_Text style, bool outline = true)
     {
         TextMeshProUGUI t = Rect(name, parent, anchor, pos, size).gameObject.AddComponent<TextMeshProUGUI>();
@@ -93,7 +125,7 @@ public static class UiKit
     }
 }
 
-// A window of the main menu: dark background, golden board, title, BACK. Closes with ESC too.
+// A window of the main menu: dark background, golden board, title and a red X. Closes with ESC too.
 public abstract class MenuWindow : MonoBehaviour
 {
     protected const float BoardHeight = 900f;
@@ -101,7 +133,6 @@ public abstract class MenuWindow : MonoBehaviour
 
     protected RectTransform board, area;
     protected TMP_Text style, title, hint;
-    private TMP_Text back;
     private CanvasGroup group;
     private Coroutine opening;
 
@@ -125,11 +156,9 @@ public abstract class MenuWindow : MonoBehaviour
         w.title = UiKit.Label("Title", w.board, new Vector2(0.5f, 0.905f), Vector2.zero, new Vector2(480f, 90f), 58, UiKit.Brown, style, false);
         w.area = UiKit.Rect("Area", w.board, UiKit.Middle, new Vector2(0f, AreaY), new Vector2(AreaW, AreaH));
         w.hint = UiKit.Label("Hint", w.board, UiKit.Middle, new Vector2(0f, AreaY - AreaH * 0.5f - 21f), new Vector2(AreaW, 34f), 26, new Color(0.85f, 0.93f, 1f), style);
-        RectTransform br = UiKit.Rect("Back", w.board, new Vector2(0.5f, 0.06f), Vector2.zero, new Vector2(280f, 100f));
-        UiKit.MakeButton(br, w.Close);
-        w.back = UiKit.Label("Label", br, UiKit.Middle, Vector2.zero, new Vector2(230f, 60f), 40, UiKit.Brown, style, false);
         w.Build();
-        Loc.Changed += w.RefreshAll;
+        UiKit.CloseButton(w.board, () => w.Close());
+        Loc.Changed += w.Refresh;
         go.SetActive(false);
         return w;
     }
@@ -137,29 +166,23 @@ public abstract class MenuWindow : MonoBehaviour
     protected abstract void Build();
     protected abstract void Refresh();
 
-    void RefreshAll()
-    {
-        back.text = Loc.T("BACK", "GERİ");
-        Refresh();
-    }
-
     public void Open()
     {
         MainMenu.Instance.PlayClick();
         gameObject.SetActive(true);
-        RefreshAll();
+        Refresh();
         if (opening != null) StopCoroutine(opening);
         opening = StartCoroutine(Show());
     }
 
-    public void Close()
+    public virtual void Close()
     {
         MainMenu.Instance.PlayClick();
         gameObject.SetActive(false);
     }
 
     protected virtual void Update() { if (GameInput.BackDown) Close(); }
-    void OnDestroy() { Loc.Changed -= RefreshAll; }
+    void OnDestroy() { Loc.Changed -= Refresh; }
 
     System.Collections.IEnumerator Show()
     {

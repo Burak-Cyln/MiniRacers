@@ -96,6 +96,11 @@ public static class GameInput
         list.Add(new Finger { id = id, position = position, began = !known.Contains(id) });
     }
 
+    // Three fingers on the screen (arrow, brake, power) open Unity's own debug window on top of the race,
+    // in the editor and in test builds. Not in this game
+    [RuntimeInitializeOnLoadMethod]
+    static void NoDebugWindow() { UnityEngine.Rendering.DebugManager.instance.enableRuntimeUI = false; }
+
     // The scenes were made with the old button reader; swap it for the new one
     public static void FixEventSystems()
     {

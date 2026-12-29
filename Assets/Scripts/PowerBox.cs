@@ -143,7 +143,7 @@ public class PowerBox : MonoBehaviour
 
         // "?" box: random power (by race position); other boxes: the power on the picture
         car.HeldPower = content == PowerType.None ? PowerManager.Instance.RandomPower(car) : content;
-        if (car is PlayerCar) Missions.Add("box");
+        if (car is PlayerCar) { Missions.Add("box"); Haptics.Light(); }
         PowerManager.Instance.Play(PowerManager.Instance.pickupSound, car);
         EffectBurst.Spawn(PowerManager.Instance.sparkleSprite, transform.position, PowerManager.Instance.boxSize * 1.6f, 0.5f);
 

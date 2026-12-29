@@ -89,7 +89,7 @@ public class AICar : Car
         {
             // Pushed past the pit entrance without entering: try again next lap
             Vector3 entry = RaceManager.Instance.pitEntryTarget.position;
-            if (transform.position.x < entry.x - 3f) { goingToPit = false; SetTarget(); }
+            if (Vector3.Dot(transform.position - entry, RaceManager.Instance.Forward) > 3f) { goingToPit = false; SetTarget(); }
         }
         else if ((!agent.pathPending && agent.remainingDistance < reachDistance) || PassedTarget())
         {

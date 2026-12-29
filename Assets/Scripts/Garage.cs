@@ -12,6 +12,7 @@ public static class Garage
         public int price;
         public Tier tier;
         public bool exhaust;        // an exhaust trail, not a car
+        public bool fresh;          // new in this version: NEW tag in the shop and a place on the main menu
         public string Key { get { return (exhaust ? "Trail_" : "Skin_") + id; } }
         public string ChosenKey { get { return exhaust ? "SelectedTrail" : "SelectedSkin"; } }
         public Skin(string id, string en, string tr, int price, Tier tier)
@@ -22,19 +23,27 @@ public static class Garage
     {
         new Skin("Red", "RED", "KIRMIZI", 0, Tier.Free),
         new Skin("Candy", "CANDY", "ŞEKER", 800, Tier.Common),
+        new Skin("Panda", "PANDA", "PANDA", 900, Tier.Common) { fresh = true },
         new Skin("Army", "ARMY", "ASKER", 1000, Tier.Common),
         new Skin("Bee", "BEE", "ARI", 1000, Tier.Common),
+        new Skin("Melon", "MELON", "KARPUZ", 1100, Tier.Common) { fresh = true },
         new Skin("Flame", "FLAME", "ALEV", 1200, Tier.Common),
+        new Skin("Race", "RACE FLAG", "DAMALI", 1400, Tier.Rare) { fresh = true },
         new Skin("Ice", "ICE", "BUZ", 1500, Tier.Rare),
         new Skin("Police", "POLICE", "POLİS", 1500, Tier.Rare),
+        new Skin("Sakura", "SAKURA", "SAKURA", 1600, Tier.Rare) { fresh = true },
         new Skin("Shark", "SHARK", "KÖPEKBALIĞI", 1650, Tier.Rare),
         new Skin("Tiger", "TIGER", "KAPLAN", 1700, Tier.Rare),
         new Skin("Pirate", "PIRATE", "KORSAN", 1800, Tier.Rare),
+        new Skin("Mermaid", "MERMAID", "DENİZ KIZI", 1900, Tier.Rare) { fresh = true },
         new Skin("Toxic", "TOXIC", "TOKSİK", 2000, Tier.Epic),
         new Skin("Cyber", "CYBER", "SİBER", 2500, Tier.Epic),
         new Skin("Lava", "LAVA", "LAV", 2500, Tier.Epic),
+        new Skin("Retro", "RETRO", "RETRO", 2600, Tier.Epic) { fresh = true },
+        new Skin("Unicorn", "UNICORN", "UNICORN", 2800, Tier.Epic) { fresh = true },
         new Skin("Galaxy", "GALAXY", "GALAKSİ", 3000, Tier.Legendary),
         new Skin("Dragon", "DRAGON", "EJDERHA", 4000, Tier.Legendary),
+        new Skin("Phoenix", "PHOENIX", "ANKA", 4500, Tier.Legendary) { fresh = true },
         new Skin("King", "KING", "KRAL", 5000, Tier.Legendary),
     };
 
@@ -43,11 +52,19 @@ public static class Garage
     {
         new Skin("Smoke", "SMOKE", "DUMAN", 0, Tier.Free) { exhaust = true },
         new Skin("Bubble", "BUBBLES", "BALONCUK", 400, Tier.Common) { exhaust = true },
+        new Skin("Pink", "PINK SMOKE", "PEMBE DUMAN", 500, Tier.Common) { exhaust = true, fresh = true },
+        new Skin("Blue", "BLUE SMOKE", "MAVİ DUMAN", 500, Tier.Common) { exhaust = true, fresh = true },
         new Skin("Fire", "FIRE", "ALEV", 600, Tier.Common) { exhaust = true },
+        new Skin("Toxic", "TOXIC SMOKE", "ZEHİRLİ DUMAN", 700, Tier.Common) { exhaust = true, fresh = true },
         new Skin("Heart", "HEARTS", "KALP", 800, Tier.Rare) { exhaust = true },
+        new Skin("Snow", "SNOW", "KAR TANESİ", 900, Tier.Rare) { exhaust = true, fresh = true },
         new Skin("Star", "STARS", "YILDIZ", 1000, Tier.Rare) { exhaust = true },
+        new Skin("Music", "MUSIC", "MÜZİK", 1100, Tier.Rare) { exhaust = true, fresh = true },
+        new Skin("Petal", "BLOSSOMS", "ÇİÇEK", 1200, Tier.Rare) { exhaust = true, fresh = true },
         new Skin("Neon", "NEON", "NEON", 1500, Tier.Epic) { exhaust = true },
+        new Skin("Bolt", "LIGHTNING", "ŞİMŞEK", 1700, Tier.Epic) { exhaust = true, fresh = true },
         new Skin("Gold", "GOLD DUST", "ALTIN TOZU", 2000, Tier.Epic) { exhaust = true },
+        new Skin("Magic", "MAGIC SMOKE", "RENKLİ DUMAN", 2500, Tier.Legendary) { exhaust = true, fresh = true },
         new Skin("Rainbow", "RAINBOW", "GÖKKUŞAĞI", 3000, Tier.Legendary) { exhaust = true },
     };
 

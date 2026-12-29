@@ -1,3 +1,4 @@
+using System.Globalization;
 using UnityEngine;
 using UnityEngine.AI;
 using Unity.AI.Navigation;
@@ -80,7 +81,7 @@ public static class TrackBuilder
         EditorSceneManager.MarkSceneDirty(root.gameObject.scene);
     }
 
-    static void AddWalls(string data, Transform parent, int layer)
+    public static void AddWalls(string data, Transform parent, int layer)
     {
         Vector3[] p = Parse(data);
         for (int i = 0; i < p.Length; i++)
@@ -98,19 +99,20 @@ public static class TrackBuilder
         }
     }
 
-    static Vector3[] Parse(string data)
+    // "x,y x,y ..." in picture pixels (1344 wide) -> places in the world
+    public static Vector3[] Parse(string data)
     {
         string[] parts = data.Split(' ');
         Vector3[] result = new Vector3[parts.Length];
         for (int i = 0; i < parts.Length; i++)
         {
             string[] xy = parts[i].Split(',');
-            result[i] = ToWorld(int.Parse(xy[0]), int.Parse(xy[1]));
+            result[i] = ToWorld(float.Parse(xy[0], CultureInfo.InvariantCulture), float.Parse(xy[1], CultureInfo.InvariantCulture));
         }
         return result;
     }
 
-    static Vector2[] ToXZ(Vector3[] points)
+    public static Vector2[] ToXZ(Vector3[] points)
     {
         Vector2[] result = new Vector2[points.Length];
         for (int i = 0; i < points.Length; i++) result[i] = new Vector2(points[i].x, points[i].z);

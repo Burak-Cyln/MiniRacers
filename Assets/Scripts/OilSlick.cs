@@ -88,6 +88,7 @@ public class OilSlick : MonoBehaviour
         if (car == owner && Time.time - born < 1f) return; // the one who dropped it drives away first
 
         car.SpinOut(PowerManager.Instance != null ? PowerManager.Instance.spinTime : 1f);
+        if (car is PlayerCar) Haptics.Medium();
         if (PowerManager.Instance != null) PowerManager.Instance.Play(PowerManager.Instance.oilHitSound, car);
     }
 }

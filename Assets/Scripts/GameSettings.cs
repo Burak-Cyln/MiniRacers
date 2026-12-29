@@ -23,11 +23,18 @@ public static class GameSettings
         set { PlayerPrefs.SetInt("ButtonsLeft", value ? 1 : 0); PlayerPrefs.Save(); }
     }
 
-    // Fastest lap in seconds, 0 = none yet
+    // The camera shakes when the player crashes
+    public static bool Shake
+    {
+        get { return PlayerPrefs.GetInt("Shake", 1) == 1; }
+        set { PlayerPrefs.SetInt("Shake", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+
+    // Fastest lap on this track in seconds, 0 = none yet (every track has its own)
     public static float BestLap
     {
-        get { return PlayerPrefs.GetFloat("BestLap", 0f); }
-        set { PlayerPrefs.SetFloat("BestLap", value); PlayerPrefs.Save(); }
+        get { return Tracks.Current.BestLap; }
+        set { Tracks.Current.BestLap = value; }
     }
 
     // AI top speed / acceleration multiplier

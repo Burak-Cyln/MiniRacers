@@ -148,6 +148,7 @@ public class PowerManager : MonoBehaviour
         if (car is PlayerCar)
         {
             Missions.Add("power");
+            Haptics.Light();
             if (power == PowerType.Lightning) Missions.Add("boost");
         }
         Vector3 behind = car.transform.position - car.transform.forward * (car.stats.carSize + 1.5f);
@@ -230,7 +231,7 @@ public class PowerManager : MonoBehaviour
     {
         if (clip == null || !GameAudio.SfxOn) return;
         float v = source is PlayerCar ? volume : volume * 0.5f; // other cars a bit quieter
-        audioSource.PlayOneShot(clip, v);
+        audioSource.PlayOneShot(clip, v * GameAudio.SfxLevel);
     }
 
     void UpdateHud()

@@ -69,7 +69,7 @@ public static class RaceObjectsSetup
     };
 
     // Rebuilds only the pit autopilot line, keeping every other race setting
-    [MenuItem("Tools/Center Pit Path")]
+    [MenuItem("Tools/Rebuild Pit Path")]
     static void CenterPitPath()
     {
         RaceManager rm = Object.FindFirstObjectByType<RaceManager>();

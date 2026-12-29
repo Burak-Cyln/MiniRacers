@@ -9,7 +9,8 @@ using UnityEngine.UI;
 // The gas is automatic (see PlayerCar). RaceManager creates this at the start of a race.
 // The fingers are read straight from the screen, not through Unity's menu buttons: any number of
 // fingers can be held at once, and the areas are bigger than the pictures.
-// To try it in the editor: Game window > "Simulator" instead of "Game".
+// To try it in the editor: Game window > "Simulator" instead of "Game". There the keyboard works as well:
+// arrows (or A D) = steer, down (or S) = brake, SPACE = power, R = rewind, ESC = pause.
 public class MobileControls : MonoBehaviour
 {
     public static bool Active { get; private set; }
@@ -183,6 +184,7 @@ public class MobileControls : MonoBehaviour
         AddPicture(pauseRect, "MobilePause");
         AddTap(pauseRect, 8f, () => { if (RaceManager.Instance != null) RaceManager.Instance.Pause(); });
 
+        if (Application.isEditor && !Tutorial.Active) KeyHelp.Create(t);
     }
 
     void Update()
@@ -236,6 +238,15 @@ public class MobileControls : MonoBehaviour
         }
 
         ReleaseTaps(live);
+
+        // The keyboard (or a gamepad) works too: for testing on a computer without a phone.
+        // The buttons on the screen light up as if they were touched
+        if (live)
+        {
+            float keys = GameInput.Steer;
+            if (keys != 0f) turn = keys;
+            if (GameInput.Gas < 0f) braking = true;
+        }
 
         if (turn != Turn) { Turn = turn; Show(left, turn < 0f); Show(right, turn > 0f); }
         if (braking != Brake) { Brake = braking; Show(brake, braking); }
@@ -331,6 +342,27 @@ public class MobileControls : MonoBehaviour
         if (img == null) return;
         img.color = new Color(1f, 1f, 1f, pressed ? 1f : idleAlpha);
         img.rectTransform.localScale = Vector3.one * (pressed ? 1.08f : 1f);
+    }
+}
+
+// Only in the Unity editor, for the first seconds of a race: which keys can be used for testing
+public class KeyHelp : MonoBehaviour
+{
+    private float age;
+
+    public static void Create(Transform parent)
+    {
+        RectTransform r = UiKit.Rect("KeyHelp", parent, new Vector2(0.5f, 0f), new Vector2(0f, 64f), new Vector2(980f, 62f));
+        UiKit.Box(r, "ShopTile", UiKit.Navy);
+        TMPro.TMP_Text t = UiKit.Label("Text", r, UiKit.Middle, new Vector2(0f, 1f), new Vector2(950f, 50f), 28, Color.white, RaceManager.Instance != null ? RaceManager.Instance.lapText : null);
+        t.text = Loc.T("TEST KEYS:  A D steer   S brake   SPACE power   R rewind   ESC pause", "TEST TUŞLARI:  A D yön   S fren   BOŞLUK güç   R geri al   ESC duraklat");
+        r.gameObject.AddComponent<KeyHelp>();
+    }
+
+    void Update()
+    {
+        if (RaceManager.Instance != null && RaceManager.Instance.Started) age += Time.deltaTime;
+        if (age > 6f) Destroy(gameObject);
     }
 }
 

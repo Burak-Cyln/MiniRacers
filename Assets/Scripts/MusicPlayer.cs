@@ -5,6 +5,7 @@ public class MusicPlayer : MonoBehaviour
 {
     private static MusicPlayer instance;
     private AudioSource source;
+    private bool stopped;
 
     // Below 1: quieter for a moment (rewind)
     public static float Duck = 1f;
@@ -23,12 +24,20 @@ public class MusicPlayer : MonoBehaviour
         instance.source.loop = true;
         instance.source.playOnAwake = false;
         instance.source.volume = bank.musicVolume;
+        instance.source.ignoreListenerPause = true;   // see Update
         instance.source.Play();
     }
 
     void Update()
     {
         source.mute = !GameAudio.MusicOn;
-        source.volume = SoundBank.Get.musicVolume * Duck;
+        source.volume = SoundBank.Get.musicVolume * Duck * GameAudio.MusicLevel;
+
+        // The pause menu stops the music too, but the loading screen does not
+        bool quiet = AudioListener.pause && !LoadingScreen.Busy;
+        if (quiet == stopped) return;
+        stopped = quiet;
+        if (quiet) source.Pause();
+        else source.UnPause();
     }
 }

@@ -1,9 +1,8 @@
 using UnityEngine;
 
-// Night race: dark track picture with floodlights, lights on the cars, fireflies.
+// Night race: dark track picture with floodlights, lights on the cars, fireflies (not in the snow).
 public static class NightMode
 {
-    public static readonly Color32 Grass = new Color32(16, 43, 54, 255);   // same as the edge of the night picture
     public const float PrizeBonus = 1.2f;
 
     // The tutorial is always by day
@@ -12,10 +11,10 @@ public static class NightMode
     public static void Apply(Car[] cars)
     {
         GameObject ground = GameObject.Find("Ground");
-        Texture2D picture = Resources.Load<Texture2D>("NightTrack");
+        Texture2D picture = Resources.Load<Texture2D>(Tracks.Current.night);
         if (ground != null && picture != null) ground.GetComponent<Renderer>().material.mainTexture = picture;
         foreach (Car c in cars) c.gameObject.AddComponent<CarLights>();
-        Fireflies();
+        if (!Tracks.Current.snow) Fireflies();
     }
 
     static void Fireflies()

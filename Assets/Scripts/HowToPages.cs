@@ -5,7 +5,7 @@ using UnityEngine;
 public class HowToPages : MonoBehaviour
 {
     public GameObject[] pages;
-    public TMP_Text plaqueLabel;     // NEXT on page 1, CLOSE on the last page
+    public TMP_Text plaqueLabel;     // NEXT, on the last page FIRST PAGE
     public GameObject prevButton;    // only on the last page
 
     private int page;
@@ -15,8 +15,8 @@ public class HowToPages : MonoBehaviour
 
     public void Plaque()
     {
-        if (page < pages.Length - 1) { MainMenu.Instance.PlayClick(); Show(page + 1); }
-        else MainMenu.Instance.CloseHowTo();
+        MainMenu.Instance.PlayClick();
+        Show((page + 1) % pages.Length);     // the red X closes the window
     }
 
     public void Prev()
@@ -36,6 +36,6 @@ public class HowToPages : MonoBehaviour
     void Refresh()
     {
         if (plaqueLabel == null) return;
-        plaqueLabel.text = page < pages.Length - 1 ? Loc.T("NEXT", "İLERİ") : Loc.T("CLOSE", "KAPAT");
+        plaqueLabel.text = page < pages.Length - 1 ? Loc.T("NEXT", "İLERİ") : Loc.T("FIRST PAGE", "BAŞA DÖN");
     }
 }

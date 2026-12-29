@@ -54,12 +54,30 @@ public class IntroScreen : MonoBehaviour
         if (logo != null) logoHome = logo.anchoredPosition;
         if (logo != null && logo.GetComponent<LogoFX>() == null && logo.GetComponent<UnityEngine.UI.Image>() != null)
             logo.gameObject.AddComponent<LogoFX>();   // wave, shine and sparkles on the title
+        AimFlames();
         flameScale = new Vector3[flames.Length];
         for (int i = 0; i < flames.Length; i++) flameScale[i] = flames[i].localScale;
 
         SetAlpha(pressText, 0f);
         SetAlpha(fade, 1f);
         if (logo != null) logo.anchoredPosition = logoHome + new Vector2(0f, 700f);
+    }
+
+    // The fire in the picture comes out of the two exhausts sideways. The flickering flames lie exactly on top of it:
+    // where the exhaust is (0..1 of the picture, from the bottom left), how far it is turned, how big
+    void AimFlames()
+    {
+        if (flames.Length < 2) return;
+        Aim(flames[0], new Vector2(0.224f, 0.212f), -70f, new Vector2(120f, 330f));
+        Aim(flames[1], new Vector2(0.287f, 0.190f), -52f, new Vector2(125f, 330f));
+    }
+
+    static void Aim(RectTransform flame, Vector2 exhaust, float angle, Vector2 size)
+    {
+        flame.anchorMin = flame.anchorMax = exhaust;
+        flame.anchoredPosition = Vector2.zero;
+        flame.sizeDelta = size;
+        flame.localRotation = Quaternion.Euler(0f, 0f, angle);
     }
 
     void Start()
@@ -80,7 +98,7 @@ public class IntroScreen : MonoBehaviour
             musicSource = gameObject.AddComponent<AudioSource>();
             musicSource.clip = music;
             musicSource.loop = true;
-            musicSource.volume = 0.5f;
+            musicSource.volume = 0.5f * GameAudio.MusicLevel;
             musicSource.mute = !GameAudio.MusicOn;
             musicSource.Play();
         }
@@ -89,7 +107,7 @@ public class IntroScreen : MonoBehaviour
     void Update()
     {
         float t = Time.time - start;
-        if (musicSource != null) musicSource.mute = !GameAudio.MusicOn;
+        if (musicSource != null) { musicSource.mute = !GameAudio.MusicOn; musicSource.volume = 0.5f * GameAudio.MusicLevel; }
 
         // Fade in from black
         if (!leaving) SetAlpha(fade, 1f - Mathf.Clamp01(t / fadeInTime));
@@ -177,7 +195,7 @@ public class IntroScreen : MonoBehaviour
 
     void Play(AudioClip clip)
     {
-        if (clip != null && GameAudio.SfxOn) audioSource.PlayOneShot(clip);
+        if (clip != null && GameAudio.SfxOn) audioSource.PlayOneShot(clip, GameAudio.SfxLevel);
     }
 
     static void SetAlpha(Graphic g, float a)

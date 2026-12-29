@@ -6,10 +6,10 @@ public static class Loc
 {
     public static event Action Changed;
 
-    // 0 = English, 1 = Turkish (kept between games)
+    // 0 = English, 1 = Turkish (kept between games). The first time: the language of the phone
     public static int Language
     {
-        get { return PlayerPrefs.GetInt("Language", 0); }
+        get { return PlayerPrefs.GetInt("Language", Application.systemLanguage == SystemLanguage.Turkish ? 1 : 0); }
         set
         {
             PlayerPrefs.SetInt("Language", Mathf.Clamp(value, 0, 1));

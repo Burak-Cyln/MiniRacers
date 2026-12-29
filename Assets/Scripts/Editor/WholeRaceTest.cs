@@ -67,7 +67,8 @@ public static class WholeRaceTest
         Vector3[] w = rm.Waypoints;
         Vector3 aim = p;
         Vector3 pit = rm.pitEntryTarget.position;
-        if (car.LapsCompleted >= 1 && !car.JokerDone && p.x > pit.x - 2f && p.x < pit.x + 32f && p.z < pit.z + 8f) aim = pit;
+        float past = Vector3.Dot(p - pit, rm.Forward);     // how far past the pit entrance
+        if (car.LapsCompleted >= 1 && !car.JokerDone && past < 2f && past > -32f && p.z < pit.z + 8f) aim = pit;
         else
         {
             float best = float.MaxValue;

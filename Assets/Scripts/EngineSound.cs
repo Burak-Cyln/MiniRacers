@@ -43,7 +43,7 @@ public class EngineSound : MonoBehaviour
         float full = SoundBank.Get != null ? SoundBank.Get.engineVolume : 0.35f;
         float wanted = car.Finished || RewindManager.Playing ? 0f : full * Mathf.Lerp(IdleLevel, 1f, revs);
         volume = Mathf.MoveTowards(volume, wanted, Time.unscaledDeltaTime * (RewindManager.Playing ? 3f : 0.6f));
-        source.volume = volume;
+        source.volume = volume * GameAudio.SfxLevel;
         source.mute = !GameAudio.SfxOn;
     }
 }

@@ -12,7 +12,7 @@ public class ShopMenu : MonoBehaviour
         public Garage.Skin skin;
         public RectTransform root;
         public Image frame, coin, check;
-        public TMP_Text name, price;
+        public TMP_Text name, price, tag;
     }
 
     const float BoardHeight = 900f;
@@ -21,10 +21,11 @@ public class ShopMenu : MonoBehaviour
     const float AreaW = 1054f, AreaH = 550f, AreaY = -38f;     // free part of the board
     const float ShowW = 330f, ListW = AreaW - ShowW - 20f;     // showcase on the left, list on the right
     const float ListX = (AreaW - ListW) * 0.5f;
+    const float CoinSize = 36f;
 
     private RectTransform board;
     private CanvasGroup group;
-    private TMP_Text style, title, back, balance;
+    private TMP_Text style, title, balance;
     private float shownCoins;
     private Coroutine opening;
     private int tab;                // 0 cars, 1 exhausts, 2 skills
@@ -41,7 +42,8 @@ public class ShopMenu : MonoBehaviour
     private readonly Image[] stock = new Image[RewindStock.Max];
 
     // Lists
-    private RectTransform skillList, previous, next;
+    private RectTransform skillList, previous, next, dotRow;
+    private Image[] dots;           // one for each page
     private readonly RectTransform[] lists = new RectTransform[2];
     private readonly Card[][] cards = new Card[2][];
     private readonly Garage.Skin[] shownIn = new Garage.Skin[2];
@@ -74,16 +76,19 @@ public class ShopMenu : MonoBehaviour
 
     // ---------------- Open / close ----------------
 
-    public void Open()
+    public void Open() { Open(null); }
+
+    // With "look at this one" (main menu card), or with the chosen car in front
+    public void Open(Garage.Skin wanted)
     {
         MainMenu.Instance.PlayClick();
         gameObject.SetActive(true);
+        tab = wanted != null && wanted.exhaust ? 1 : 0;
         for (int i = 0; i < 2; i++)     // the page with the chosen one
         {
-            shownIn[i] = Garage.ChosenFrom(Items(i));
+            shownIn[i] = wanted != null && i == tab ? wanted : Garage.ChosenFrom(Items(i));
             page[i] = System.Array.IndexOf(Items(i), shownIn[i]) / PageSize;
         }
-        tab = 0;
         asking = false;
         Refresh();
         if (opening != null) StopCoroutine(opening);
@@ -194,7 +199,6 @@ public class ShopMenu : MonoBehaviour
     {
         if (cards[1] == null || shown == null) return;
         title.text = Loc.T("SHOP", "MAĞAZA");
-        back.text = Loc.T("BACK", "GERİ");
         tabNames[0].text = Loc.T("CARS", "ARABALAR");
         tabNames[1].text = Loc.T("EXHAUSTS", "EGZOZLAR");
         tabNames[2].text = Loc.T("SKILLS", "YETENEKLER");
@@ -209,6 +213,8 @@ public class ShopMenu : MonoBehaviour
         skillList.gameObject.SetActive(!cars);
         previous.gameObject.SetActive(cars && page[tab] > 0);
         next.gameObject.SetActive(cars && (page[tab] + 1) * PageSize < cards[tab].Length);
+        dotRow.gameObject.SetActive(cars);
+        if (cars) ShowDots(page[tab], (cards[tab].Length + PageSize - 1) / PageSize);
         showTier.gameObject.SetActive(cars);
         foreach (Image s in stock) s.gameObject.SetActive(!cars);
 
@@ -268,7 +274,25 @@ public class ShopMenu : MonoBehaviour
             c.coin.gameObject.SetActive(!owned);
             c.price.text = owned ? Loc.T("OWNED", "SENİN") : Garage.Number(c.skin.price);
             c.price.color = owned ? new Color32(140, 240, 140, 255) : Garage.Coins < c.skin.price ? new Color32(255, 160, 150, 255) : new Color32(255, 255, 255, 255);
-            c.price.rectTransform.anchoredPosition = new Vector2(owned ? 0f : 18f, 27f);
+            c.tag.transform.parent.gameObject.SetActive(c.skin.fresh && !owned);
+            c.tag.text = Loc.T("NEW", "YENİ");
+
+            // Coin and number stand in the middle together, however long the number is
+            float words = c.price.preferredWidth, x = owned ? 0f : (CoinSize + 6f) * 0.5f;
+            c.price.rectTransform.anchoredPosition = new Vector2(x, 29f);
+            c.coin.rectTransform.anchoredPosition = new Vector2(x - words * 0.5f - 6f - CoinSize * 0.5f, 29f);
+        }
+    }
+
+    // Where am I? The golden dot is this page
+    void ShowDots(int now, int pages)
+    {
+        for (int i = 0; i < dots.Length; i++)
+        {
+            dots[i].gameObject.SetActive(pages > 1 && i < pages);
+            dots[i].rectTransform.anchoredPosition = new Vector2((i - (pages - 1) * 0.5f) * 34f, 0f);
+            dots[i].rectTransform.sizeDelta = new Vector2(i == now ? 30f : 18f, 18f);
+            dots[i].color = i == now ? (Color)Gold : new Color(0.05f, 0.12f, 0.32f, 0.75f);
         }
     }
 
@@ -312,14 +336,19 @@ public class ShopMenu : MonoBehaviour
         BuildCars();
         BuildSkills();
 
-        // Bottom: BACK in the middle, page arrows beside it on the same line
-        RectTransform br = Rect("Back", board, new Vector2(0.5f, 0.06f), Vector2.zero, new Vector2(280f, 100f));
-        br.gameObject.AddComponent<Image>().color = Color.clear;
-        MakeButton(br, Close);
-        back = Label("Label", br, new Vector2(0.5f, 0.5f), new Vector2(230f, 60f), 40, Brown);
-        back.fontSharedMaterial = back.font.material;
+        // Bottom: page arrows under the cards
         previous = Arrow("Previous", "MobileArrowLeft", -1);
         next = Arrow("Next", "MobileArrow", 1);
+        UiKit.CloseButton(board, Close);
+
+        dotRow = Rect("Pages", board, new Vector2(0.5f, 0.5f), new Vector2(ListX, AreaY - AreaH * 0.5f - 22f), new Vector2(300f, 20f));
+        dots = new Image[6];
+        for (int i = 0; i < dots.Length; i++)
+        {
+            dots[i] = Box(Rect("Dot" + i, dotRow, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * 18f), Art("ShopCard"), Navy);
+            dots[i].pixelsPerUnitMultiplier = 2.3f;     // small and round
+            dots[i].raycastTarget = false;
+        }
 
         Loc.Changed += Refresh;
     }
@@ -409,9 +438,10 @@ public class ShopMenu : MonoBehaviour
 
         c.name = Label("Name", c.root, new Vector2(0.5f, 0f), new Vector2(CardW - 18f, 34f), 25, Color.white);
         c.name.rectTransform.anchoredPosition = new Vector2(0f, 66f);
-        c.price = Label("Price", c.root, new Vector2(0.5f, 0f), new Vector2(100f, 38f), 28, Color.white);
-        c.coin = Picture(Rect("Coin", c.root, new Vector2(0.5f, 0f), new Vector2(-48f, 29f), Vector2.one * 36f), RaceManager.LoadPicture("Coin"));
+        c.price = Label("Price", c.root, new Vector2(0.5f, 0f), new Vector2(100f, 47f), 28, Color.white);
+        c.coin = Picture(Rect("Coin", c.root, new Vector2(0.5f, 0f), new Vector2(-48f, 29f), Vector2.one * CoinSize), RaceManager.LoadPicture("Coin"));
         c.check = Picture(Rect("Check", c.root, new Vector2(1f, 1f), new Vector2(-18f, -18f), Vector2.one * 50f), Art("ShopCheck"));
+        c.tag = UiKit.Tag(c.root, new Vector2(1f, 1f), new Vector2(-28f, -16f), new Vector2(74f, 34f), 23f, style);
         return c;
     }
 
@@ -447,7 +477,7 @@ public class ShopMenu : MonoBehaviour
 
     RectTransform Arrow(string name, string picture, int step)
     {
-        RectTransform r = Rect(name, board, new Vector2(0.5f, 0.06f), new Vector2(step * 215f, 0f), new Vector2(96f, 96f));
+        RectTransform r = Rect(name, board, new Vector2(0.5f, 0.06f), new Vector2(ListX + step * 62f, 0f), new Vector2(100f, 100f));
         Picture(r, RaceManager.LoadPicture(picture)).raycastTarget = true;
         MakeButton(r, () => Turn(step));
         return r;
@@ -456,17 +486,26 @@ public class ShopMenu : MonoBehaviour
     // Coin counter at the top left of the menu, also visible over the shop
     void BuildChip(Transform canvas, RectTransform root)
     {
+        Transform there = canvas.Find("CoinChip");      // already in the scene?
+        if (there == null) there = MakeChip(canvas, style);
+        there.SetAsLastSibling();
+        there.SetSiblingIndex(root.GetSiblingIndex() + 1);   // right after the shop, so it is seen over it
+        balance = there.Find("Amount").GetComponent<TMP_Text>();
+        shownCoins = Garage.Coins;
+        balance.text = Garage.Number(Garage.Coins);
+    }
+
+    public static Transform MakeChip(Transform canvas, TMP_Text style)
+    {
         RectTransform chip = Rect("CoinChip", canvas, new Vector2(0f, 1f), new Vector2(30f, -28f), new Vector2(260f, 76f));
         chip.pivot = new Vector2(0f, 1f);
-        chip.SetSiblingIndex(root.GetSiblingIndex() + 1);
         chip.gameObject.AddComponent<KeepOffNotch>();
         Box(chip, Art("ShopTile"), Gold).raycastTarget = false;
         Box(Rect("Inner", chip, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(250f, 66f)), Art("ShopPanel"), Color.white).raycastTarget = false;
         Picture(Rect("Coin", chip, new Vector2(0f, 0.5f), new Vector2(42f, 0f), new Vector2(56f, 56f)), RaceManager.LoadPicture("Coin"));
-        balance = Label("Amount", chip, new Vector2(0.5f, 0.5f), new Vector2(166f, 56f), 38, Color.white);
-        balance.rectTransform.anchoredPosition = new Vector2(30f, 0f);
-        shownCoins = Garage.Coins;
-        balance.text = Garage.Number(Garage.Coins);
+        TMP_Text amount = UiKit.Label("Amount", chip, UiKit.Middle, new Vector2(30f, 0f), new Vector2(166f, 63f), 38, Color.white, style);
+        amount.text = Garage.Number(Garage.Coins);
+        return chip;
     }
 
     static Sprite Art(string name) { return RaceManager.LoadPicture(name); }
